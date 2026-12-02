@@ -16,12 +16,22 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build self-contained browser shell
+        run: |
+          node scripts/build-shell.mjs
+          cp dist/josh-os-shell.html dist/index.html
+          cp shell/shell.css shell/shell.js shell/apps.js dist/
+          test -s dist/index.html
+          if grep -Fq '../design/tokens.css' dist/index.html; then exit 1; fi
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: shell
+          path: dist
   deploy:
     needs: build
     runs-on: ubuntu-latest
@@ -31,3 +41,31 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  verify:
+    needs: deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --ignore-scripts playwright@1.56.1 && npx playwright install chromium
+      - name: Verify hosted shell
+        env:
+          SHELL_URL: https://parris-tech-services.github.io/JoshOS-Stage0/
+        run: |
+          node scripts/build-shell.mjs
+          for n in $(seq 1 36); do
+            if curl -fsS "$SHELL_URL?revision=$GITHUB_SHA" -o /tmp/josh-shell.html && cmp -s dist/josh-os-shell.html /tmp/josh-shell.html; then
+              node tests/pages-smoke.cjs
+              exit $?
+            fi
+            sleep 5
+          done
+          exit 1

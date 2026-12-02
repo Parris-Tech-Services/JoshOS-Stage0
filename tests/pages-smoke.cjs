@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict');const {chromium}=require('playwright');
+(async()=>{const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+try{const page=await browser.newPage({viewport:{width:1280,height:900}}),errors=[],missing=[];
+page.on('pageerror',e=>errors.push(e.message));
+page.on('response',r=>{if(r.status()>=400&&r.url().startsWith(process.env.SHELL_URL)&&['stylesheet','script'].includes(r.request().resourceType()))missing.push(r.status());});
+await page.goto(process.env.SHELL_URL,{waitUntil:'domcontentloaded',timeout:30000});
+await page.waitForFunction(()=>document.querySelectorAll('#dock .dock-item').length>=5);
+assert.ok(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--chrome-dock-height').trim().length>0),'design tokens loaded');
+await page.evaluate(()=>JoshOS.openApp('terminal'));
+await page.locator('.terminal-input').fill('help');
+await page.locator('.terminal-input').press('Enter');
+await page.waitForFunction(()=>document.querySelector('.terminal').innerText.includes('help'));
+assert.deepEqual(errors,[]);assert.deepEqual(missing,[]);
+console.log('PASS shell tokens, dock and terminal command');
+}finally{await browser.close()}})().catch(e=>{console.error(e.stack);process.exitCode=1});
