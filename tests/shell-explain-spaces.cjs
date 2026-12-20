@@ -72,12 +72,14 @@ async function runSpaces(browser, server) {
 
   await page.evaluate(() => JoshOS.openApp('terminal'));
   await page.waitForSelector('.window[aria-label="Terminal"]');
+  await page.waitForFunction(() => document.activeElement && document.activeElement.classList.contains('terminal-input'));
   await page.locator('.dock-item[data-app="spaces"]').click();
   const spaces = page.locator('.window[aria-label="Spaces"]');
   await spaces.waitFor();
 
   // Create a saved layout from the current desktop.
   await page.locator('#space-name-input').fill('Sample Focus');
+  assert.equal(await page.locator('#space-name-input').inputValue(), 'Sample Focus');
   await page.getByRole('button', { name: 'Save current desktop' }).click();
   assert.equal(await page.locator('.space-card').count(), 1);
   assert.match(await page.locator('.space-card').innerText(), /Sample Focus/);

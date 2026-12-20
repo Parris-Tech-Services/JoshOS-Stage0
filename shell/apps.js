@@ -284,7 +284,7 @@
     height: 360,
     capability: capability('Prototype', 'Simulated commands only; no system shell.'),
     keywords: 'terminal commands shell console',
-    mount: function (body) {
+    mount: function (body, win) {
       var term = el('div', 'terminal');
       var out = el('div');
       var line = el('div', 'line');
@@ -360,7 +360,9 @@
       });
 
       term.addEventListener('click', function () { input.focus(); });
-      setTimeout(function () { input.focus(); }, 50);
+      setTimeout(function () {
+        if (!win || win.el.classList.contains('focused')) input.focus();
+      }, 50);
       print('Josh OS terminal prototype. Simulated commands only; no system shell. Type "help".');
     }
   });
