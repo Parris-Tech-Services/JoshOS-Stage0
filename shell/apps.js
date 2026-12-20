@@ -65,7 +65,7 @@
       heroText.appendChild(el('p', 'eyebrow', 'Stage 0 \u00b7 browser prototype'));
       heroText.appendChild(el('h1', null, 'Welcome to Josh OS'));
       heroText.appendChild(el('p', null,
-        'A calm place to start. Every app below tells you the truth about what it can do here, and what still needs a real backend.'));
+        'A calm place to start. The optional tour is local and dismissible; every app below says what it can really do here.'));
       hero.appendChild(heroText);
 
       var heroActions = el('div', 'home-hero-actions');
@@ -77,29 +77,6 @@
       hero.appendChild(heroActions);
       wrap.appendChild(hero);
 
-      var welcome = null;
-      if (!JoshOS.tourSeen()) {
-        welcome = el('div', 'home-welcome');
-        var welcomeText = el('div');
-        welcomeText.appendChild(el('strong', null, 'First time here?'));
-        welcomeText.appendChild(el('p', null,
-          'The tour is optional, local and dismissible at any point. It never changes settings or asks for a password.'));
-        welcome.appendChild(welcomeText);
-        var dismiss = el('button', 'btn ghost btn-small', 'Not now');
-        dismiss.type = 'button';
-        dismiss.onclick = function () {
-          JoshOS.markTourSeen();
-          if (welcome && welcome.parentNode) welcome.parentNode.removeChild(welcome);
-          welcome = null;
-        };
-        welcome.appendChild(dismiss);
-        wrap.appendChild(welcome);
-        document.addEventListener('joshos:tour-done', function () {
-          if (welcome && welcome.parentNode) welcome.parentNode.removeChild(welcome);
-          welcome = null;
-        }, { once: true });
-      }
-
       var grid = el('div', 'home-grid');
 
       var appsPanel = el('section', 'panel home-apps');
@@ -107,8 +84,6 @@
       var appsTitle = el('h2', null, 'Start here');
       appsTitle.id = 'home-apps-title';
       appsPanel.appendChild(appsTitle);
-      appsPanel.appendChild(el('p', 'panel-lead',
-        'Open an app, then look for its capability badge. It stays visible wherever the app is listed.'));
 
       var list = el('ul', 'app-list');
       JoshOS.apps().filter(function (app) { return app.id !== 'home'; }).forEach(function (app) {
@@ -309,7 +284,7 @@
     height: 360,
     capability: capability('Prototype', 'Simulated commands only; no system shell.'),
     keywords: 'terminal commands shell console',
-    mount: function (body) {
+    mount: function (body, win) {
       var term = el('div', 'terminal');
       var out = el('div');
       var line = el('div', 'line');
@@ -385,7 +360,9 @@
       });
 
       term.addEventListener('click', function () { input.focus(); });
-      setTimeout(function () { input.focus(); }, 50);
+      setTimeout(function () {
+        if (!win || win.el.classList.contains('focused')) input.focus();
+      }, 50);
       print('Josh OS terminal prototype. Simulated commands only; no system shell. Type "help".');
     }
   });
@@ -511,6 +488,11 @@
       var networkHeading = el('div', 'section-heading');
       networkHeading.appendChild(el('h2', null, 'Network'));
       networkHeading.appendChild(el('span', 'badge badge-mixed', 'Image-backed'));
+      var explainNetwork = el('button', 'btn ghost btn-small section-action', 'Explain');
+      explainNetwork.type = 'button';
+      explainNetwork.setAttribute('aria-label', 'Explain the sample network state');
+      explainNetwork.onclick = function () { JoshOS.requestExplain('network'); };
+      networkHeading.appendChild(explainNetwork);
       wrap.appendChild(networkHeading);
 
       var networkStatus = el('p', 'network-status', 'Checking network\u2026');
@@ -631,6 +613,404 @@
         'Stage 0 uses real NetworkManager-backed controls when booted from the Josh OS image. Other hardware settings remain absent until they have real implementations.'));
 
       body.appendChild(wrap);
+    }
+  });
+
+  /* ---------- Explain mode (interface prototype) ---------- */
+
+  JoshOS.registerApp({
+    id: 'explain',
+    name: 'Explain',
+    icon: 'explain',
+    width: 760,
+    height: 600,
+    capability: capability('Prototype', 'Static explanations over labelled sample evidence; no hardware read.'),
+    keywords: 'explain display audio network evidence diagnosis sample',
+    mount: function (body) {
+      var layout = el('div', 'sidebar-layout explain-layout');
+      var side = el('nav', 'sidebar explain-nav');
+      side.setAttribute('aria-label', 'Explain examples');
+      var main = el('div', 'explain-main');
+      var contextOrder = ['display', 'audio', 'network'];
+      var navButtons = {};
+      var current = 'display';
+
+      var banner = el('div', 'inline-note prototype-note');
+      banner.appendChild(iconSpan('info', 16, 'inline-icon'));
+      banner.appendChild(el('span', null,
+        'Sample evidence only \u2014 this Explain prototype reads no hardware, logs or network, calls no AI service and applies no change.'));
+      main.appendChild(banner);
+
+      var content = el('div', 'explain-content');
+      main.appendChild(content);
+
+      function line(labelText, valueText) {
+        var p = el('p', 'explain-line');
+        p.appendChild(el('strong', null, labelText + ': '));
+        p.appendChild(document.createTextNode(valueText));
+        return p;
+      }
+
+      function renderAnswer(target, question) {
+        target.innerHTML = '';
+        target.appendChild(el('h3', null, 'Explanation'));
+        target.appendChild(el('p', 'explain-answer-text', question.answer));
+
+        target.appendChild(el('h3', null, 'Evidence used (sample)'));
+        var table = el('table', 'report-table');
+        var tbody = el('tbody');
+        JoshSamples.evidenceRows(question.evidenceIds).forEach(function (row) {
+          var tr = el('tr');
+          var th = el('th', null, row.label);
+          th.scope = 'row';
+          tr.appendChild(th);
+          tr.appendChild(el('td', null, row.value));
+          tbody.appendChild(tr);
+        });
+        table.appendChild(tbody);
+        target.appendChild(table);
+
+        target.appendChild(line('Owner', question.owner));
+        target.appendChild(line('Reversible troubleshooting', question.reversible));
+        target.appendChild(el('h3', null, 'Suggested next steps'));
+        target.appendChild(orderedList(question.steps));
+        target.appendChild(el('h3', null, 'Relevant sample logs'));
+        var logs = el('pre', 'report-preview explain-logs');
+        logs.textContent = question.logs.join('\n');
+        target.appendChild(logs);
+
+        var limit = el('div', 'inline-note');
+        limit.appendChild(el('strong', null, 'Limit: '));
+        limit.appendChild(el('span', null, question.limits));
+        target.appendChild(limit);
+      }
+
+      function renderContext(contextId) {
+        var context = JoshSamples.explain[contextId];
+        if (!context) return;
+        current = contextId;
+        contextOrder.forEach(function (id) {
+          navButtons[id].setAttribute('aria-current', id === contextId ? 'true' : 'false');
+        });
+        content.innerHTML = '';
+
+        var header = el('div', 'explain-header');
+        header.appendChild(iconSpan(context.icon, 28, 'explain-header-icon'));
+        var headerText = el('div');
+        headerText.appendChild(el('h2', null, 'Explain ' + context.title.toLowerCase()));
+        headerText.appendChild(el('p', null, context.summary));
+        header.appendChild(headerText);
+        content.appendChild(header);
+
+        var questionRow = el('div', 'explain-question-row');
+        var label = el('label', 'explain-question-label', 'Sample question');
+        label.htmlFor = 'explain-question';
+        questionRow.appendChild(label);
+        var select = el('select', 'field explain-question-select');
+        select.id = 'explain-question';
+        context.questions.forEach(function (question) {
+          var option = el('option', null, question.question);
+          option.value = question.id;
+          select.appendChild(option);
+        });
+        questionRow.appendChild(select);
+        content.appendChild(questionRow);
+
+        var answer = el('section', 'explain-answer');
+        answer.setAttribute('aria-live', 'polite');
+        answer.setAttribute('aria-label', 'Sample explanation');
+        content.appendChild(answer);
+
+        function showQuestion(questionId) {
+          var question = context.questions.filter(function (item) { return item.id === questionId; })[0] ||
+            context.questions[0];
+          renderAnswer(answer, question);
+        }
+
+        select.addEventListener('change', function () { showQuestion(select.value); });
+        showQuestion(context.questions[0].id);
+      }
+
+      contextOrder.forEach(function (id) {
+        var context = JoshSamples.explain[id];
+        var button = el('button', 'sidebar-item explain-side-item');
+        button.type = 'button';
+        button.appendChild(iconSpan(context.icon, 16));
+        button.appendChild(el('span', null, context.title));
+        button.onclick = function () { renderContext(id); };
+        navButtons[id] = button;
+        side.appendChild(button);
+      });
+
+      var footnote = el('div', 'inline-note');
+      footnote.appendChild(el('span', null,
+        JoshSamples.schemaNote + ' Evidence keys here use a sample: prefix; treat them as illustrative, not a registry lookup.'));
+      main.appendChild(footnote);
+
+      layout.appendChild(side);
+      layout.appendChild(main);
+      body.appendChild(layout);
+      renderContext(current);
+
+      function onExplainRequest(event) {
+        var requested = event.detail && event.detail.context;
+        if (JoshSamples.explain[requested]) renderContext(requested);
+      }
+      document.addEventListener('joshos:explain', onExplainRequest);
+      return function () { document.removeEventListener('joshos:explain', onExplainRequest); };
+    }
+  });
+
+  /* ---------- Spaces (interface prototype) ---------- */
+
+  function spaceSavedLabel(iso) {
+    var date = new Date(iso);
+    return isNaN(date.getTime()) ? 'sample time' : date.toLocaleString();
+  }
+
+  JoshOS.registerApp({
+    id: 'spaces',
+    name: 'Spaces',
+    icon: 'spaces',
+    width: 740,
+    height: 600,
+    capability: capability('Prototype', 'Saved desktop layouts in this browser; app contents are not stored.'),
+    keywords: 'spaces workspace layouts save restore rename task',
+    mount: function (body) {
+      var wrap = el('div', 'app spaces-app');
+      var heading = el('div', 'spaces-heading');
+      var headingText = el('div');
+      headingText.appendChild(el('p', 'eyebrow', 'Task layouts'));
+      headingText.appendChild(el('h2', 'spaces-title', 'Spaces'));
+      headingText.appendChild(el('p', null,
+        'Save a layout, come back to it later. Spaces store which apps were open and where their windows were; they do not store documents, editor text or terminal history.'));
+      heading.appendChild(headingText);
+      wrap.appendChild(heading);
+
+      wrap.appendChild(el('div', 'inline-note prototype-note',
+        'Prototype only \u2014 layouts live in this browser\u2019s localStorage. No account, no sync and no background capture.'));
+
+      var summary = el('p', 'spaces-summary');
+      wrap.appendChild(summary);
+
+      var saveForm = el('form', 'space-save-form');
+      var saveLabel = el('label', 'space-form-label', 'Save the current desktop as a space');
+      saveLabel.htmlFor = 'space-name-input';
+      saveForm.appendChild(saveLabel);
+      var saveInput = el('input', 'field space-name-input');
+      saveInput.id = 'space-name-input';
+      saveInput.maxLength = 40;
+      saveInput.placeholder = 'Name (optional)';
+      saveInput.autocomplete = 'off';
+      saveForm.appendChild(saveInput);
+      var saveButton = el('button', 'btn', 'Save current desktop');
+      saveButton.type = 'submit';
+      saveForm.appendChild(saveButton);
+      wrap.appendChild(saveForm);
+      wrap.appendChild(el('p', 'setting-hint',
+        'Captures visible windows, positions and whether a window was maximised. Minimised windows stay open but are not saved; the Spaces window itself is not saved.'));
+
+      var review = el('section', 'space-review');
+      review.hidden = true;
+      review.setAttribute('aria-live', 'polite');
+      wrap.appendChild(review);
+
+      var list = el('ul', 'space-list');
+      wrap.appendChild(list);
+
+      var stateDetails = el('details', 'space-state');
+      stateDetails.appendChild(el('summary', null, 'Local state (JSON)'));
+      stateDetails.appendChild(el('p', 'setting-hint',
+        'The only place Spaces stores data is this browser. Clearing site data removes these layouts; they are never uploaded by this prototype.'));
+      var statePreview = el('pre', 'report-preview space-state-preview');
+      stateDetails.appendChild(statePreview);
+      wrap.appendChild(stateDetails);
+
+      var renamingId = null;
+
+      function visibleDesktopWindows() {
+        return JoshOS.windows().filter(function (win) {
+          return win.appId !== 'spaces' && win.state !== 'minimised';
+        });
+      }
+
+      function renderSummary() {
+        var visible = visibleDesktopWindows();
+        if (!visible.length) {
+          summary.textContent = 'Current desktop: no visible windows. A space saved now would be an empty layout.';
+          return;
+        }
+        summary.textContent = 'Current desktop: ' + visible.length + ' visible ' +
+          (visible.length === 1 ? 'window' : 'windows') + ' (' +
+          visible.map(function (win) { return win.title; }).join(', ') + ').';
+      }
+
+      function planList(title, items, emptyText) {
+        var block = el('div', 'space-plan-block');
+        block.appendChild(el('h4', null, title));
+        if (!items.length) {
+          block.appendChild(el('p', 'setting-hint', emptyText));
+        } else {
+          var ul = el('ul', 'space-plan-list');
+          items.forEach(function (item) { ul.appendChild(el('li', null, item)); });
+          block.appendChild(ul);
+        }
+        return block;
+      }
+
+      function showReview(spaceId) {
+        var plan = JoshOS.planSpaceRestore(spaceId);
+        if (!plan) {
+          JoshOS.notify('Spaces', 'That space no longer exists.');
+          return;
+        }
+        review.innerHTML = '';
+        review.hidden = false;
+        review.appendChild(el('h3', null, 'Restore review \u00b7 ' + plan.space.name));
+        review.appendChild(el('p', null,
+          'Nothing is closed. Apps already open are moved to the saved positions; apps not open are opened; every other open window stays open. App contents are not restored.'));
+
+        var grid = el('div', 'space-plan-grid');
+        grid.appendChild(planList('Will open', plan.open.map(function (item) { return item.title; }), 'No new apps.'));
+        grid.appendChild(planList('Will move', plan.reposition.map(function (item) { return item.title; }), 'No open apps move.'));
+        grid.appendChild(planList('Stays open', plan.keep.map(function (item) {
+          return item.title + (item.state === 'minimised' ? ' (minimised)' : '');
+        }), 'No other windows are open.'));
+        if (plan.unavailable.length) {
+          grid.appendChild(planList('Unavailable in this build', plan.unavailable.map(function (item) {
+            return item.title;
+          }), ''));
+        }
+        review.appendChild(grid);
+        review.appendChild(el('p', 'setting-hint',
+          'Saved ' + spaceSavedLabel(plan.space.savedAt) + ' \u00b7 layout only; no window is closed and no app content is overwritten.'));
+
+        var actions = el('div', 'space-review-actions');
+        var cancel = el('button', 'btn ghost', 'Cancel');
+        cancel.type = 'button';
+        cancel.onclick = function () { review.hidden = true; };
+        var confirm = el('button', 'btn', 'Confirm restore');
+        confirm.type = 'button';
+        confirm.onclick = function () {
+          JoshOS.restoreSpace(spaceId);
+          review.hidden = true;
+          render();
+        };
+        actions.appendChild(cancel);
+        actions.appendChild(confirm);
+        review.appendChild(actions);
+        review.scrollIntoView({ block: 'start' });
+      }
+
+      function renderList() {
+        list.innerHTML = '';
+        var spaces = JoshOS.listSpaces().slice().reverse();
+        if (!spaces.length) {
+          list.appendChild(el('li', 'space-empty',
+            'No saved spaces yet. Arrange some windows, name this layout above, then save it.'));
+          return;
+        }
+        spaces.forEach(function (space) {
+          var item = el('li', 'space-card');
+          var head = el('div', 'space-card-head');
+          var title = el('div');
+          title.appendChild(el('h3', null, space.name));
+          title.appendChild(el('p', 'setting-hint',
+            'Saved ' + spaceSavedLabel(space.savedAt) + ' \u00b7 ' +
+            (space.windows.length ? space.windows.length + (space.windows.length === 1 ? ' window' : ' windows') : 'empty layout')));
+          head.appendChild(title);
+
+          var actions = el('div', 'space-card-actions');
+          var restore = el('button', 'btn btn-small', 'Restore');
+          restore.type = 'button';
+          restore.onclick = function () { showReview(space.id); };
+          actions.appendChild(restore);
+          var rename = el('button', 'btn ghost btn-small', 'Rename');
+          rename.type = 'button';
+          rename.onclick = function () { renamingId = space.id; render(); };
+          actions.appendChild(rename);
+          head.appendChild(actions);
+          item.appendChild(head);
+
+          if (space.windows.length) {
+            var chips = el('div', 'space-apps');
+            space.windows.forEach(function (snapshot) {
+              var app = JoshOS.apps().filter(function (item) { return item.id === snapshot.appId; })[0];
+              var chip = el('span', 'space-app-chip');
+              chip.appendChild(iconSpan((app && app.icon) || 'info', 14));
+              chip.appendChild(el('span', null, snapshot.title || snapshot.appId));
+              chips.appendChild(chip);
+            });
+            item.appendChild(chips);
+          } else {
+            item.appendChild(el('p', 'setting-hint', 'This layout contains no windows.'));
+          }
+
+          if (renamingId === space.id) {
+            var renameForm = el('form', 'space-rename-form');
+            var renameInput = el('input', 'field');
+            renameInput.value = space.name;
+            renameInput.maxLength = 40;
+            renameInput.setAttribute('aria-label', 'New space name');
+            renameForm.appendChild(renameInput);
+            var saveName = el('button', 'btn btn-small', 'Save name');
+            saveName.type = 'submit';
+            renameForm.appendChild(saveName);
+            var cancelRename = el('button', 'btn ghost btn-small', 'Cancel');
+            cancelRename.type = 'button';
+            cancelRename.onclick = function () { renamingId = null; render(); };
+            renameForm.appendChild(cancelRename);
+            renameForm.onsubmit = function (event) {
+              event.preventDefault();
+              if (!JoshOS.renameSpace(space.id, renameInput.value)) {
+                JoshOS.notify('Spaces', 'Enter a name before saving.');
+                renameInput.focus();
+                return;
+              }
+              renamingId = null;
+              render();
+            };
+            item.appendChild(renameForm);
+            setTimeout(function () { renameInput.focus(); }, 0);
+          }
+
+          list.appendChild(item);
+        });
+      }
+
+      function renderState() {
+        statePreview.textContent = JSON.stringify({ version: 1, spaces: JoshOS.listSpaces() }, null, 2);
+      }
+
+      function render() {
+        renderSummary();
+        renderList();
+        renderState();
+      }
+
+      saveForm.onsubmit = function (event) {
+        event.preventDefault();
+        var space = JoshOS.saveSpace(saveInput.value);
+        saveInput.value = '';
+        renamingId = null;
+        render();
+        JoshOS.notify('Spaces', 'Saved \u201c' + space.name + '\u201d with ' +
+          (space.windows.length ? space.windows.length + (space.windows.length === 1 ? ' window.' : ' windows.') : 'no windows.'));
+      };
+
+      body.appendChild(wrap);
+      render();
+
+      function onSpacesRequest(event) {
+        var detail = event.detail || {};
+        if (detail.action === 'save') {
+          saveInput.focus();
+          return;
+        }
+        if (detail.action === 'restore') showReview(detail.spaceId);
+      }
+      document.addEventListener('joshos:spaces', onSpacesRequest);
+      return function () { document.removeEventListener('joshos:spaces', onSpacesRequest); };
     }
   });
 
@@ -759,44 +1139,7 @@
       report.appendChild(el('div', 'inline-note',
         'A real export must remove credentials, serial numbers, MAC/IP addresses, personal files and home paths. This prototype contains none of those values.'));
 
-      var reportGroups = [
-        {
-          id: 'build',
-          title: 'Build and session',
-          rows: [
-            ['Build', 'sample: josh-os-stage0 2026.12 preview'],
-            ['Session', 'sample: josh-session, browser prototype'],
-            ['Uptime', 'sample: 0 hours 14 minutes']
-          ]
-        },
-        {
-          id: 'graphics',
-          title: 'Display and graphics',
-          rows: [
-            ['Device', 'sample: reference laptop, 8 GiB RAM'],
-            ['Graphics driver', 'sample: i915 with Mesa, not detected'],
-            ['Renderer', 'sample: software Pixman, illustrative']
-          ]
-        },
-        {
-          id: 'input',
-          title: 'Input and storage',
-          rows: [
-            ['Input', 'sample: internal keyboard, USB mouse'],
-            ['Storage', 'sample: read-only live medium'],
-            ['USB topology', 'sample: one hub, three ports (illustrative)']
-          ]
-        },
-        {
-          id: 'time',
-          title: 'Time and locale',
-          rows: [
-            ['Timezone', 'sample: Australia/Sydney, illustrative'],
-            ['Time sync', 'sample: NTP configured, not measured'],
-            ['Locale', 'sample: en-AU']
-          ]
-        }
-      ];
+      var reportGroups = JoshSamples.diagnosticGroups;
 
       var groupInputs = [];
       reportGroups.forEach(function (group) {
@@ -813,12 +1156,12 @@
 
         var table = el('table', 'report-table');
         var tbody = el('tbody');
-        group.rows.forEach(function (row) {
+        JoshSamples.evidenceRows(group.evidenceIds).forEach(function (row) {
           var tr = el('tr');
-          var th = el('th', null, row[0]);
+          var th = el('th', null, row.label);
           th.scope = 'row';
           tr.appendChild(th);
-          tr.appendChild(el('td', null, row[1]));
+          tr.appendChild(el('td', null, row.value));
           tbody.appendChild(tr);
         });
         table.appendChild(tbody);
@@ -841,7 +1184,7 @@
           var input = groupInputs.filter(function (checkbox) { return checkbox.value === group.id; })[0];
           if (!input || !input.checked) return;
           lines.push('[' + group.title + ']');
-          group.rows.forEach(function (row) { lines.push(row[0] + ': ' + row[1]); });
+          JoshSamples.evidenceRows(group.evidenceIds).forEach(function (row) { lines.push(row.label + ': ' + row.value); });
           lines.push('');
         });
         if (lines.length === 3) lines.push('No sections selected.');

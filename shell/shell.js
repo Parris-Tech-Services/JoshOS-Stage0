@@ -90,12 +90,16 @@ var JoshOS = (function () {
     var h = Math.min(app.height || 360, b.h - 40);
     var offset = (state.seq % 6) * 26;
 
+    var winX = Math.round(b.x + (b.w - w) / 2 + offset - 60);
+    var winY = Math.round(b.y + 24 + offset);
+    winX = Math.max(b.x, Math.min(winX, b.x + b.w - w));
+    winY = Math.max(b.y, Math.min(winY, b.y + b.h - h));
     var win = {
       id: 'win-' + (++state.seq),
       appId: app.id,
       title: app.name,
-      x: Math.round(b.x + (b.w - w) / 2 + offset - 60),
-      y: Math.round(b.y + 24 + offset),
+      x: winX,
+      y: winY,
       w: w,
       h: h,
       state: 'normal',
@@ -107,7 +111,8 @@ var JoshOS = (function () {
     document.getElementById('desktop').appendChild(win.el);
     state.windows.push(win);
     focus(win);
-    app.mount(win.el.querySelector('.window-body'), win);
+    var cleanup = app.mount(win.el.querySelector('.window-body'), win);
+    if (typeof cleanup === 'function') win.cleanup = cleanup;
     if (win.el.focus) win.el.focus();
     syncDock();
     syncDesktopHint();
@@ -176,6 +181,10 @@ var JoshOS = (function () {
   }
 
   function closeWindow(win) {
+    if (typeof win.cleanup === 'function') {
+      try { win.cleanup(); } catch (e) { /* app cleanup must not block closing */ }
+      win.cleanup = null;
+    }
     win.el.remove();
     state.windows = state.windows.filter(function (w) { return w !== win; });
     if (state.focused === win) {
@@ -231,6 +240,184 @@ var JoshOS = (function () {
       place(win, desktopBounds(), true);
       win.state = 'maximised';
     }
+  }
+
+  /* ---------- spaces: saved desktop layouts ---------- */
+
+  var SPACE_NAME_MAX = 40;
+
+  function spaceStore() {
+    var store = load('spaces', null);
+    if (!store || typeof store !== 'object' || !Array.isArray(store.spaces)) {
+      store = { version: 1, spaces: [] };
+    }
+    store.spaces = store.spaces.filter(function (space) {
+      return space && typeof space.id === 'string' && typeof space.name === 'string' &&
+        Array.isArray(space.windows);
+    });
+    return store;
+  }
+
+  function persistSpaceStore(store) {
+    save('spaces', store);
+  }
+
+  function cleanSpaceName(name) {
+    return String(name == null ? '' : name).replace(/\s+/g, ' ').trim().slice(0, SPACE_NAME_MAX);
+  }
+
+  function nextSpaceName(store) {
+    var used = {};
+    store.spaces.forEach(function (space) { used[String(space.name).toLowerCase()] = true; });
+    var n = 1;
+    while (used[('space ' + n).toLowerCase()]) n += 1;
+    return 'Space ' + n;
+  }
+
+  // Layout only: app contents, editor text, terminal history and unsaved work
+  // are deliberately not captured. The Spaces window itself is not a layout.
+  function captureSpaceWindows() {
+    return state.windows.filter(function (win) {
+      return win.state !== 'minimised' && win.appId !== 'spaces';
+    }).map(function (win) {
+      var app = state.apps[win.appId] || {};
+      var item = {
+        appId: win.appId,
+        title: win.title || app.name || win.appId,
+        x: win.x, y: win.y, w: win.w, h: win.h,
+        maximised: win.state === 'maximised'
+      };
+      if (win.state === 'maximised' && win.prev) {
+        item.prev = { x: win.prev.x, y: win.prev.y, w: win.prev.w, h: win.prev.h };
+      }
+      return item;
+    });
+  }
+
+  function listSpaces() {
+    return JSON.parse(JSON.stringify(spaceStore().spaces));
+  }
+
+  function findSpace(id) {
+    return spaceStore().spaces.filter(function (space) { return space.id === id; })[0] || null;
+  }
+
+  function saveSpace(name) {
+    var store = spaceStore();
+    var label = cleanSpaceName(name) || nextSpaceName(store);
+    var space = {
+      id: 'space-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7),
+      name: label,
+      savedAt: new Date().toISOString(),
+      windows: captureSpaceWindows()
+    };
+    store.spaces.push(space);
+    persistSpaceStore(store);
+    return JSON.parse(JSON.stringify(space));
+  }
+
+  function renameSpace(id, name) {
+    var label = cleanSpaceName(name);
+    if (!label) return false;
+    var store = spaceStore();
+    var space = store.spaces.filter(function (item) { return item.id === id; })[0];
+    if (!space) return false;
+    space.name = label;
+    persistSpaceStore(store);
+    return true;
+  }
+
+
+  function planSpaceRestore(id) {
+    var space = findSpace(id);
+    if (!space) return null;
+    var currentByApp = {};
+    state.windows.forEach(function (win) { currentByApp[win.appId] = win; });
+    var snapshotByApp = {};
+    var plan = { space: JSON.parse(JSON.stringify(space)), open: [], reposition: [], keep: [], unavailable: [] };
+
+    space.windows.forEach(function (snapshot) {
+      snapshotByApp[snapshot.appId] = true;
+      var app = state.apps[snapshot.appId];
+      if (!app) {
+        plan.unavailable.push({ appId: snapshot.appId, title: snapshot.title || snapshot.appId });
+      } else if (currentByApp[snapshot.appId]) {
+        plan.reposition.push({
+          appId: snapshot.appId,
+          title: app.name,
+          snapshot: snapshot,
+          currentState: currentByApp[snapshot.appId].state
+        });
+      } else {
+        plan.open.push({ appId: snapshot.appId, title: app.name, snapshot: snapshot });
+      }
+    });
+
+    state.windows.forEach(function (win) {
+      if (snapshotByApp[win.appId]) return;
+      var app = state.apps[win.appId] || {};
+      plan.keep.push({ appId: win.appId, title: win.title || app.name || win.appId, state: win.state });
+    });
+    return plan;
+  }
+
+  function clampRect(snapshot) {
+    var bounds = desktopBounds();
+    var w = Math.max(260, Math.min(snapshot.w || 520, bounds.w - 40));
+    var h = Math.max(160, Math.min(snapshot.h || 360, bounds.h - 40));
+    var x = Math.max(bounds.x, Math.min(snapshot.x || bounds.x, bounds.x + bounds.w - w));
+    var y = Math.max(bounds.y, Math.min(snapshot.y || bounds.y, bounds.y + bounds.h - h));
+    return { x: x, y: y, w: w, h: h };
+  }
+
+  function applySpaceWindow(win, snapshot) {
+    if (snapshot.maximised) {
+      win.prev = clampRect(snapshot.prev || snapshot);
+      place(win, desktopBounds(), false);
+      win.state = 'maximised';
+    } else {
+      place(win, clampRect(snapshot), false);
+      win.state = 'normal';
+      win.prev = null;
+    }
+  }
+
+  // Restores only what the saved layout owns: opens missing apps and repositions
+  // existing ones. It never closes a window or overwrites app contents.
+  function restoreSpace(id) {
+    var plan = planSpaceRestore(id);
+    if (!plan) return null;
+    var focusWindow = null;
+    plan.space.windows.forEach(function (snapshot) {
+      if (!state.apps[snapshot.appId]) return;
+      var win = state.windows.filter(function (item) { return item.appId === snapshot.appId; })[0];
+      if (!win) win = openApp(snapshot.appId);
+      if (!win) return;
+      if (win.state === 'minimised') restore(win);
+      applySpaceWindow(win, snapshot);
+      focusWindow = win;
+    });
+    if (focusWindow) {
+      focus(focusWindow);
+      if (focusWindow.el.focus) focusWindow.el.focus();
+    }
+    notify('Spaces', 'Restored \u201c' + plan.space.name + '\u201d. Other windows stayed open.');
+    return plan;
+  }
+
+  function requestExplain(context) {
+    openApp('explain');
+    document.dispatchEvent(new CustomEvent('joshos:explain', { detail: { context: context || 'display' } }));
+  }
+
+  function requestSpaceSave() {
+    openApp('spaces');
+    document.dispatchEvent(new CustomEvent('joshos:spaces', { detail: { action: 'save' } }));
+  }
+
+  function requestSpaceRestore(id) {
+    openApp('spaces');
+    document.dispatchEvent(new CustomEvent('joshos:spaces', { detail: { action: 'restore', spaceId: id } }));
   }
 
   /* ---------- drag, resize, snap ---------- */
@@ -623,11 +810,46 @@ var JoshOS = (function () {
         }
       },
       {
-        id: 'cmd-tour', title: 'Start the optional tour', subtitle: 'Five short steps \u00b7 dismissible at any point',
-        icon: 'tour', keywords: 'tour welcome onboarding help',
-        run: function () { closeLauncher(); startTour(); }
+        id: 'cmd-explain-display', title: 'Explain the sample display state',
+        subtitle: 'Explain mode \u00b7 labelled sample evidence', icon: 'display',
+        keywords: 'explain display monitor graphics screen resolution corruption',
+        run: function () { closeLauncher(); requestExplain('display'); }
+      },
+      {
+        id: 'cmd-explain-audio', title: 'Explain the sample audio state',
+        subtitle: 'Explain mode \u00b7 labelled sample evidence', icon: 'audio',
+        keywords: 'explain audio sound speaker muted output',
+        run: function () { closeLauncher(); requestExplain('audio'); }
+      },
+      {
+        id: 'cmd-explain-network', title: 'Explain the sample network state',
+        subtitle: 'Explain mode \u00b7 labelled sample evidence', icon: 'network',
+        keywords: 'explain network wifi dns connection internet',
+        run: function () { closeLauncher(); requestExplain('network'); }
+      },
+      {
+        id: 'cmd-space-save', title: 'Save current desktop as a space',
+        subtitle: 'Spaces \u00b7 layout only; nothing is closed', icon: 'spaces',
+        keywords: 'space workspace desktop save layout remember',
+        run: function () { closeLauncher(); requestSpaceSave(); }
       }
     ];
+
+    listSpaces().forEach(function (space) {
+      commands.push({
+        id: 'cmd-space-restore-' + space.id,
+        title: 'Restore space: ' + space.name,
+        subtitle: 'Spaces \u00b7 leaves other windows open', icon: 'spaces',
+        keywords: 'space workspace restore ' + space.name,
+        run: function () { closeLauncher(); requestSpaceRestore(space.id); }
+      });
+    });
+
+    commands.push({
+      id: 'cmd-tour', title: 'Start the optional tour', subtitle: 'Five short steps \u00b7 dismissible at any point',
+      icon: 'tour', keywords: 'tour welcome onboarding help',
+      run: function () { closeLauncher(); startTour(); }
+    });
     return commands;
   }
 
@@ -934,6 +1156,14 @@ var JoshOS = (function () {
     shortcutHint: shortcutHint,
     openLauncher: openLauncher,
     closeLauncher: closeLauncher,
+    requestExplain: requestExplain,
+    listSpaces: listSpaces,
+    saveSpace: saveSpace,
+    renameSpace: renameSpace,
+    planSpaceRestore: planSpaceRestore,
+    restoreSpace: restoreSpace,
+    requestSpaceSave: requestSpaceSave,
+    requestSpaceRestore: requestSpaceRestore,
     startTour: startTour,
     closeTour: closeTour,
     tourSeen: tourSeen,

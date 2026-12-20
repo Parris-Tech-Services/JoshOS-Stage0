@@ -35,6 +35,23 @@ var JoshIcons = (function () {
       '<path d="M4 7h5.6"/><circle cx="12.4" cy="7" r="2.5"/><path d="M14.9 7H20"/>' +
       '<path d="M4 12h8.5"/><circle cx="15.4" cy="12" r="2.5"/><path d="M17.9 12H20"/>' +
       '<path d="M4 17h2.2"/><circle cx="9" cy="17" r="2.5"/><path d="M11.5 17H20"/>',
+    explain:
+      '<path d="M9 18.2h6"/>' +
+      '<path d="M9.6 21h4.8"/>' +
+      '<path d="M8.2 14.7a6.2 6.2 0 1 1 7.6 0c-.7.5-1.1 1.2-1.3 2.1H9.5c-.2-.9-.6-1.6-1.3-2.1z"/>',
+    spaces:
+      '<rect x="4" y="4" width="13" height="13" rx="2"/>' +
+      '<path d="M8 20h10a2 2 0 0 0 2-2V8"/>',
+    display:
+      '<rect x="3.5" y="5" width="17" height="11" rx="2.2"/>' +
+      '<path d="M8 19h8"/><path d="M12 16v3"/>',
+    audio:
+      '<path d="M5 10h3l4-3v10l-4-3H5z"/>' +
+      '<path d="M15 9.5a3.5 3.5 0 0 1 0 5"/><path d="M17.4 7a7 7 0 0 1 0 10"/>',
+    network:
+      '<circle cx="12" cy="12" r="8.5"/>' +
+      '<path d="M3.7 12h16.6"/>' +
+      '<path d="M12 3.5c2.5 2.4 3.8 5.3 3.8 8.5s-1.3 6.1-3.8 8.5c-2.5-2.4-3.8-5.3-3.8-8.5s1.3-6.1 3.8-8.5z"/>',
     recovery:
       '<path d="M12 3.4 19 6v5.4c0 4.3-2.8 7.4-7 9.2-4.2-1.8-7-4.9-7-9.2V6z"/>' +
       '<path d="m8.8 11.8 2.2 2.2 4.3-4.4"/>',

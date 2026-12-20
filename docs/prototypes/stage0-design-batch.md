@@ -7,7 +7,7 @@ Status: **browser interface prototypes only — not shipped features.** No canon
 ## What this batch covers
 
 - **S0-D01 — Shared signature tokens.** Warm charcoal/ink neutrals, luminous amber and jade accents, a display serif, the original sunrise Josh mark, a small original icon set, four token-driven wallpapers, light/dark/system themes, token-driven high contrast and reduced motion, and no backdrop blur. Tokens are versioned in `design/tokens.json`; `design/tokens.css` is generated.
-- **S0-D02 — Home and optional tour.** Home is the default surface, with a dismissible first-run welcome, truthful capability badges on every app, a five-step optional tour, a searchable command palette with visible keyboard hints, quick access to Settings and Recovery, and an explanatory empty-desktop surface.
+- **S0-D02 — Home and optional tour.** Home is the default surface, with truthful capability badges on every app, an optional five-step tour, a searchable command palette with visible keyboard hints, quick access to Settings and Recovery, and an explanatory empty-desktop surface.
 - **S0-D09 — Recovery UX.** An interface-only Recovery app with four labelled sections: safe graphics, diagnostic-report review, previous-known-good, and manual recovery. It never applies a change, never authenticates, never requests a credential and exposes no privileged action.
 
 ## Prototyped vs backed
@@ -15,7 +15,7 @@ Status: **browser interface prototypes only — not shipped features.** No canon
 | Surface | Real in this PR | Prototype or labelled sample | Backend / upstream contract |
 | --- | --- | --- | --- |
 | Signature tokens, themes, accessibility modes | CSS tokens, generated `tokens.css`, icon set and wallpapers genuinely style the browser shell; theme, contrast, accent, motion and wallpaper choices persist locally. | No native compositor, firmware, boot or app toolkit consumes these tokens yet. | Canonical **UX-01** and ADR-0005 token source. Promote only after a native consumer is tested. |
-| Home, welcome and optional tour | Home is the default window; the tour opens and closes; "Not now"/completion is stored in `localStorage`. | Every app the shell lists is itself a Stage 0 browser prototype. The tour is an interface tour, not a system tour. | Canonical **UX-02**; first-run and visual-continuity contract **SIG-10**. |
+| Home and optional tour | Home is the default window; the tour opens and closes; completion is stored in `localStorage`. | Every app the shell lists is itself a Stage 0 browser prototype. The tour is an interface tour, not a system tour. | Canonical **UX-02**; first-run and visual-continuity contract **SIG-10**. |
 | Searchable commands | Search filters apps and supported appearance actions locally; keyboard hints, arrow selection, Enter and Esc work. Scope is explicitly "apps and actions". | No file, settings-tree or internet search, and no cross-process command bus. | Canonical **UX-03** command/search schema; one primary launcher. |
 | App capability labels | Badges and text distinguish prototype behaviour from behaviour that calls a real service only in the booted image. | "Prototype" means sample/local-only; "Image-backed + prototype" describes the existing Settings Network path, which is unavailable in the browser page. | Canonical **UX-02/04** App/Capability contract. |
 | Files and Text Editor | Sample interactions work in the browser. | Files shows a labelled sample tree; Text Editor holds labelled scratch text and does not save. No device files are read. | Canonical Files/Editor implementations own real storage and permissions. |
@@ -60,7 +60,7 @@ Browser tooling was available: Playwright 1.60.0 driving Chromium revision 1223,
 
 | Evidence | File |
 | --- | --- |
-| Home, 1024×768, dark, first run with optional tour | [home-1024x768-dark.png](../evidence/2026-12-20-stage0-design/home-1024x768-dark.png) |
+| Home, 1024×768, dark, with optional tour | [home-1024x768-dark.png](../evidence/2026-12-20-stage0-design/home-1024x768-dark.png) |
 | Home, 1024×768, light | [home-1024x768-light.png](../evidence/2026-12-20-stage0-design/home-1024x768-light.png) |
 | Home, 1024×768 at HiDPI (2048×1536) | [home-hidpi-2x-dark.png](../evidence/2026-12-20-stage0-design/home-hidpi-2x-dark.png) |
 | High contrast + reduced motion | [home-high-contrast-light.png](../evidence/2026-12-20-stage0-design/home-high-contrast-light.png) |
