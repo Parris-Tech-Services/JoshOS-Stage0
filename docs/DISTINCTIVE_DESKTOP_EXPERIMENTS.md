@@ -23,3 +23,6 @@ Canonical Wayland live image on ThinkPad T61: USB mouse failed through hub but d
 Implementation order: D01–02 and D09 first (in parallel with canonical hardware fixes), then D03, D05, D06, then remaining experiments. Canonical P0 reliability remains the release gate. Use existing CI, record actual evidence and do not declare features shipped from prototype screenshots.
 
 Research rationale and primary-source links are maintained in canonical backlog rather than duplicated here.
+
+## Existing portfolio reuse (2026-12-20)
+Follow canonical [portfolio integration](https://github.com/joshuaparris-max/JoshOS/blob/main/docs/product/PORTFOLIO_INTEGRATION.md) and PORT-01–07. D01/07: evaluate AntiSlop design review and existing creative tools; D02/05: consume canonical registry IDs and evaluate JoshPlatform; D03/04/09: prototype Crash Doctor evidence and explanations without exposing real private logs; D07: evaluate AppFactory typed generator; D08: preserve local-first patterns, use fixture data; D10/11: use AgentWitness evidence and shared contracts. Repository Town's original interactive world is a potential design inspiration, not an asset licence or claim of OS capability. Do not duplicate JoshHub Estate, import private overlays or imply simulated hardware is real. No new prototype completed by this update.
