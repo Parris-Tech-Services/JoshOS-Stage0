@@ -11,7 +11,7 @@ const { chromium } = require('playwright');
 const { startServer } = require('./shell-server.cjs');
 
 const root = path.resolve(__dirname, '..');
-const SOURCE_FILES = ['shell/shell.js', 'shell/apps.js', 'shell/icons.js', 'shell/shell.css', 'shell/index.html'];
+const SOURCE_FILES = ['shell/shell.js', 'shell/apps.js', 'shell/icons.js', 'shell/sample-data.js', 'shell/shell.css', 'shell/index.html'];
 const SHORTCUT = process.platform === 'darwin' ? 'Meta+K' : 'Control+K';
 
 async function main() {
@@ -36,18 +36,13 @@ async function main() {
     await page.goto(server.url, { waitUntil: 'domcontentloaded' });
 
     await page.waitForSelector('.home-app');
-    assert.equal(await page.locator('#dock .dock-item').count(), 6, 'dock exposes all six prototype apps');
+    assert.equal(await page.locator('#dock .dock-item').count(), 8, 'dock exposes all eight prototype apps');
     assert.ok((await page.locator('#launcher-button').innerText()).toLowerCase().includes('search'));
     assert.ok((await page.locator('#launcher-button').innerText()).includes('K'), 'keyboard hint visible');
     assert.match(await page.locator('.home-app').innerText(), /Prototype/);
     assert.match(await page.locator('.home-app').innerText(), /Image-backed \+ prototype/);
     assert.match(await page.locator('.home-app').innerText(), /Recovery prototype/);
-    assert.match(await page.locator('.home-welcome').innerText(), /optional/i);
-
-    // Home/tour is optional: "Not now" dismisses it and records the choice locally.
-    await page.getByRole('button', { name: 'Not now' }).click();
-    assert.equal(await page.locator('.home-welcome').count(), 0);
-    assert.equal(await page.evaluate(() => localStorage.getItem('joshos.tourSeen')), 'true');
+    assert.ok(await page.getByRole('button', { name: /Take the optional tour/i }).isVisible());
 
     // Searchable actions/apps, keyboard launch.
     await page.keyboard.press(SHORTCUT);
@@ -102,6 +97,7 @@ async function main() {
     assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Next');
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('.tour-card').count(), 0);
+    assert.equal(await page.evaluate(() => localStorage.getItem('joshos.tourSeen')), 'true');
 
     // Appearance and accessibility actions apply immediately.
     await page.keyboard.press(SHORTCUT);

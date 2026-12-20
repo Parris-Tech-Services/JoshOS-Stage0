@@ -7,7 +7,7 @@ on:
       - 'design/**'
       - 'scripts/build-shell.mjs'
       - 'scripts/build-tokens.mjs'
-      - 'scripts/capture-shell-screenshots.cjs'
+      - 'scripts/capture-*.cjs'
       - 'tests/shell-*.cjs'
       - '.github/workflows/shell-prototype.yml'
   push:
@@ -17,7 +17,7 @@ on:
       - 'design/**'
       - 'scripts/build-shell.mjs'
       - 'scripts/build-tokens.mjs'
-      - 'scripts/capture-shell-screenshots.cjs'
+      - 'scripts/capture-*.cjs'
       - 'tests/shell-*.cjs'
       - '.github/workflows/shell-prototype.yml'
   workflow_dispatch:
@@ -47,9 +47,13 @@ jobs:
           node scripts/build-shell.mjs
           test -s dist/josh-os-shell.html
       - name: Run shell prototype checks
-        run: node tests/shell-prototype.cjs
+        run: |
+          node tests/shell-prototype.cjs
+          node tests/shell-explain-spaces.cjs
       - name: Capture screenshots
-        run: SCREENSHOT_DIR=out/screenshots node scripts/capture-shell-screenshots.cjs
+        run: |
+          SCREENSHOT_DIR=out/screenshots node scripts/capture-shell-screenshots.cjs
+          SCREENSHOT_DIR=out/screenshots node scripts/capture-explain-spaces-screenshots.cjs
       - name: Upload screenshots
         uses: actions/upload-artifact@v4
         with:

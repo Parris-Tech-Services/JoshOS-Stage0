@@ -19,6 +19,7 @@ const inline = [
   ['<link rel="stylesheet" href="shell.css">', () => `<style>\n${read('shell/shell.css')}\n</style>`],
   ['<script src="icons.js"></script>', () => `<script>\n${read('shell/icons.js')}\n</script>`],
   ['<script src="shell.js"></script>', () => `<script>\n${read('shell/shell.js')}\n</script>`],
+  ['<script src="sample-data.js"></script>', () => `<script>\n${read('shell/sample-data.js')}\n</script>`],
   ['<script src="apps.js"></script>', () => `<script>\n${read('shell/apps.js')}\n</script>`]
 ];
 

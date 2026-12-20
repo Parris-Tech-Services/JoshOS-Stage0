@@ -1,5 +1,5 @@
 # Stage 0: distinctive desktop experiments and physical test hand-off
-Date: 2026-12-20 | Status: S0-D01/D02/D09 browser interface prototypes implemented; remaining queue items are not implemented. Prototype status is not a shipment claim.
+Date: 2026-12-20 | Status: S0-D01/D02/D09 browser interface prototypes implemented (PR #10); S0-D03/D05 browser interface prototypes opened for review. Remaining queue items are not implemented. Prototype status is not a shipment claim.
 Canonical backlog: [JoshOS distinctive OS and hardware backlog](https://github.com/joshuaparris-max/JoshOS/blob/main/docs/product/DISTINCTIVE_OS_BACKLOG.md) (initial commit d4e746c46c6f97a92c9780e51779b1ee89ebe16b).
 
 Stage0 is the rapid UX/packaging experiment, not a competing full-stack roadmap. Existing SYNC_POLICY and STAGE0_HARDENING_ROADMAP apply. The canonical repository is now named JoshOS (older docs refer to AshFallen). Link existing work before adding implementation tasks.
@@ -10,9 +10,9 @@ Canonical Wayland live image on ThinkPad T61: USB mouse failed through hub but d
 ## Prototype queue
 - [x] S0-D01 Shared signature tokens: warm neutral palette, luminous accents, distinctive original icons, typography and wallpapers; light/dark, high contrast and reduced motion; screenshots at 1024x768 and HiDPI. Avoid heavy effects on legacy hardware. Align canonical UX-01.
 - [x] S0-D02 Welcoming optional Home/tour, truthful app capabilities, global searchable commands with keyboard hints, easy access to Settings and recovery; avoid blank first-run screen. Align UX-02–04.
-- [ ] S0-D03 Explain mode: three working examples for display, audio, network; use labelled sample data in browser prototype, never present simulated state as actual hardware. Align SIG-01.
+- [x] S0-D03 Explain mode: three working examples for display, audio, network; use labelled sample data in browser prototype, never present simulated state as actual hardware. Align SIG-01.
 - [ ] S0-D04 Living system map: inspectable hardware/service/app/permission concepts; accessible linear alternative, unknown states, explicit prototype badge until backed by real data. Align SIG-02.
-- [ ] S0-D05 Spaces: create, rename, save and restore workspace layouts, user-chosen task spaces, persistence and keyboard navigation; never close unsaved work silently. Align SIG-03.
+- [x] S0-D05 Spaces: create, rename, save and restore workspace layouts, user-chosen task spaces, persistence and keyboard navigation; never close unsaved work silently. Align SIG-03.
 - [ ] S0-D06 Settings history: preview supported changes, undo/redo, show previous state, test migration; distinguish settings undo from system rollback. Align SIG-04.
 - [ ] S0-D07 Workshop and delight: safe theme editor with preview/reset/export, optional original sound and wallpaper packs, guided exploration, calm mode, accessible playful details; no compulsory accounts or remote AI. Align SIG-05–06.
 - [ ] S0-D08 Prototype local searchable collections and resource/permission explanation using explicit fixture data; no real private telemetry. Align SIG-07–09.
@@ -24,7 +24,7 @@ Implementation order: D01–02 and D09 first (in parallel with canonical hardwar
 
 ## Prototype status
 
-2026-12-20, worker `design-stage0` (canonical claim [#62](https://github.com/joshuaparris-max/JoshOS/issues/62)): S0-D01, S0-D02 and S0-D09 have browser interface prototypes in this repository. This is a labelled Stage 0 prototype only: Recovery has no backend and no privileged action, and no canonical JoshOS implementation or hardware evidence is claimed. Evidence, the prototyped-vs-backed list, keyboard/accessibility notes and upstream contract next steps are in [docs/prototypes/stage0-design-batch.md](prototypes/stage0-design-batch.md).
+2026-12-20, worker `design-stage0`: S0-D01, S0-D02 and S0-D09 were merged as browser interface prototypes in PR #10 (canonical claim [#62](https://github.com/joshuaparris-max/JoshOS/issues/62)); see [docs/prototypes/stage0-design-batch.md](prototypes/stage0-design-batch.md). S0-D03 Explain mode and S0-D05 Spaces are browser interface prototypes opened for review (canonical claim [#75](https://github.com/joshuaparris-max/JoshOS/issues/75)); see [docs/prototypes/stage0-explain-spaces.md](prototypes/stage0-explain-spaces.md). Both remain labelled Stage 0 prototypes only: Recovery has no backend and no privileged action, Explain reads only labelled sample data, Spaces stores layouts locally and closes nothing, and no canonical JoshOS implementation or hardware evidence is claimed.
 
 Research rationale and primary-source links are maintained in canonical backlog rather than duplicated here.
 
