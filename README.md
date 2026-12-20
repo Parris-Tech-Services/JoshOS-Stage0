@@ -75,6 +75,7 @@ Prototype checks (requires Playwright with Chromium):
 ```sh
 node tests/shell-prototype.cjs
 node tests/shell-explain-spaces.cjs
+node tests/shell-history-workshop.cjs
 ```
 
 ## Build a bootable ISO
@@ -96,18 +97,23 @@ Wayland compositor. See [iso/README.md](iso/README.md) and
 Movable and resizable windows, focus stack, minimise/maximise, edge snapping
 (drag to left/right edge or top), dock with running indicators, menubar clock,
 light/dark/system themes, high contrast, reduced motion, two restrained accents,
-token-driven wallpapers, notifications, and nine apps: Home, About, Files,
-Terminal, Text Editor, Settings, Explain, Spaces and Recovery. Home is the
-starting surface and includes an optional tour, truthful app capability badges,
-searchable actions with visible keyboard hints and an explanatory empty-desktop
-hint. Explain offers three labelled sample explanations for display, audio and
-network, with evidence, ownership, limits and reversible steps. Spaces saves
-desktop layouts locally and reviews restores without closing other windows.
-Recovery is a clearly labelled interface prototype only: it has no backend,
-collects no credentials and exposes no privileged action. See
-[docs/prototypes/stage0-design-batch.md](docs/prototypes/stage0-design-batch.md)
+token-driven wallpapers, notifications, and eleven apps: Home, About, Files,
+Terminal, Text Editor, Settings, Explain, Spaces, Recovery, Settings History and
+Workshop. Home is the starting surface and includes an optional tour, truthful
+app capability badges, searchable actions with visible keyboard hints and an
+explanatory empty-desktop hint. Explain offers three labelled sample explanations
+for display, audio and network, with evidence, ownership, limits and reversible
+steps. Spaces saves desktop layouts locally and reviews restores without closing
+other windows. Settings History previews, undoes and redoes supported appearance
+changes and says explicitly that this is not a system rollback. Workshop provides
+a whitelisted local recipe editor with preview/apply/reset/export, labelled sample
+recipes, original wallpapers, an optional synthesized chime and calm mode. Recovery
+is a clearly labelled interface prototype only: it has no backend, collects no
+credentials and exposes no privileged action. See
+[docs/prototypes/stage0-design-batch.md](docs/prototypes/stage0-design-batch.md),
+[docs/prototypes/stage0-explain-spaces.md](docs/prototypes/stage0-explain-spaces.md)
 and
-[docs/prototypes/stage0-explain-spaces.md](docs/prototypes/stage0-explain-spaces.md).
+[docs/prototypes/stage0-history-workshop.md](docs/prototypes/stage0-history-workshop.md).
 
 The live ISO also configures NetworkManager-backed DHCP and Wi-Fi, IPv4/IPv6,
 systemd-resolved DNS, NTP clock synchronisation and the system CA trust store.

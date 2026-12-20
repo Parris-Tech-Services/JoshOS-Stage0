@@ -694,6 +694,93 @@ kbd {
 .space-state[open] summary { margin-bottom: var(--space-2); }
 .space-state-preview { max-height: 220px; }
 
+/* ---------- settings history and workshop ---------- */
+
+.history-title,
+.workshop-title {
+  font-family: var(--font-display);
+  font-size: var(--font-size-xxl);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -.015em;
+}
+.history-app,
+.workshop-app { gap: var(--space-3); }
+.history-content { display: flex; flex-direction: column; gap: var(--space-3); }
+.history-current,
+.history-section {
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface2);
+}
+.history-current h3,
+.history-section h3 { font-size: var(--font-size-md); margin-bottom: var(--space-2); }
+.history-state { display: flex; flex-direction: column; gap: var(--space-1); }
+.history-state-row { display: flex; justify-content: space-between; gap: var(--space-3); font-size: var(--font-size-sm); }
+.history-state dt { color: var(--color-text-muted); }
+.history-state dd { margin: 0; font-family: var(--font-mono); font-size: var(--font-size-xs); }
+.history-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.history-preview-banner { align-items: center; justify-content: space-between; }
+.history-list { list-style: none; display: flex; flex-direction: column; gap: var(--space-2); }
+.history-entry {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+}
+.history-entry-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); }
+.history-entry-change { margin: var(--space-1) 0; }
+.history-entry-actions { display: flex; justify-content: flex-end; }
+.history-entry .badge { flex: none; }
+
+.workshop-recipe { height: 152px; resize: vertical; }
+.workshop-status { min-height: 18px; }
+.workshop-preview { align-items: center; justify-content: space-between; }
+.workshop-buttons,
+.workshop-samples,
+.workshop-sound-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.workshop-buttons { padding-bottom: var(--space-1); }
+.workshop-delight { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.workshop-delight-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface2);
+}
+.workshop-delight-block h4 { font-size: var(--font-size-sm); }
+.workshop-wallpaper-row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.workshop-wallpaper {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 3px var(--space-2) 3px 3px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  font-size: var(--font-size-xs);
+}
+.workshop-wallpaper:hover { border-color: var(--color-accent); }
+.workshop-wallpaper-swatch {
+  width: 42px; height: 26px;
+  display: block;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+}
+.workshop-sound-row { margin-top: var(--space-1); }
+.workshop-guardrails {
+  margin-left: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+
 /* ---------- overlays: search and tour ---------- */
 
 .overlay {
@@ -782,7 +869,11 @@ kbd {
 :root[data-contrast='high'] .window,
 :root[data-contrast='high'] .panel,
 :root[data-contrast='high'] .inline-note,
-:root[data-contrast='high'] .report-group { border-width: 2px; }
+:root[data-contrast='high'] .report-group,
+:root[data-contrast='high'] .history-current,
+:root[data-contrast='high'] .history-section,
+:root[data-contrast='high'] .history-entry,
+:root[data-contrast='high'] .workshop-delight-block { border-width: 2px; }
 :root[data-contrast='high'] :focus-visible { outline-width: 3px; }
 
 :root[data-motion='reduced'] .notification,

@@ -190,6 +190,42 @@ var JoshSamples = (function () {
     }
   };
 
+
+  var workshopRecipes = [
+    {
+      id: 'sample-morning-paper',
+      name: 'Sample \u00b7 Morning Paper',
+      description: 'Illustrative light recipe using the paper wallpaper and warm accent.',
+      recipe: {
+        '$schema': 'josh-os.stage0.theme-recipe/v1',
+        name: 'Sample \u00b7 Morning Paper',
+        settings: {
+          theme: 'light',
+          contrast: 'normal',
+          accent: 'amber',
+          wallpaper: 'paper',
+          reducedMotion: false
+        }
+      }
+    },
+    {
+      id: 'sample-jade-focus',
+      name: 'Sample \u00b7 Jade Focus',
+      description: 'Illustrative dark recipe using the canopy wallpaper, jade accent and reduced motion.',
+      recipe: {
+        '$schema': 'josh-os.stage0.theme-recipe/v1',
+        name: 'Sample \u00b7 Jade Focus',
+        settings: {
+          theme: 'dark',
+          contrast: 'normal',
+          accent: 'jade',
+          wallpaper: 'canopy',
+          reducedMotion: true
+        }
+      }
+    }
+  ];
+
   function evidenceRows(ids) {
     return (ids || []).map(function (id) {
       var item = evidence[id];
@@ -202,6 +238,7 @@ var JoshSamples = (function () {
     evidence: evidence,
     diagnosticGroups: diagnosticGroups,
     explain: explain,
+    workshopRecipes: workshopRecipes,
     evidenceRows: evidenceRows
   };
 })();
