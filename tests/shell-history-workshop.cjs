@@ -203,6 +203,16 @@ async function runWorkshop(browser, server) {
   await workshop.getByRole('button', { name: 'Reset to current' }).click();
   assert.match(await editor.inputValue(), /"wallpaper": "paper"/);
 
+  // Closing the Workshop while it owns a preview must not leave the preview applied.
+  await workshop.getByRole('button', { name: /Load & preview: Sample · Jade Focus/ }).click();
+  assert.notEqual(await page.evaluate(() => JoshOS.settingsPreview()), null);
+  await page.evaluate(() => {
+    const windows = JoshOS.windows();
+    const workshopWindow = windows.find((win) => win.appId === 'workshop');
+    if (workshopWindow) JoshOS.closeWindow(workshopWindow);
+  });
+  assert.equal(await page.evaluate(() => JoshOS.settingsPreview()), null);
+
   assert.deepEqual(pageErrors, [], 'Workshop produced no uncaught errors');
   await context.close();
 }

@@ -51,7 +51,7 @@ NODE_PATH=/tmp/pw-160/node_modules node tests/pages-smoke.cjs   # with local ser
 NODE_PATH=/tmp/pw-160/node_modules node scripts/capture-history-workshop-screenshots.cjs
 ```
 
-The new browser test covers: legacy wallpaper/accent/history migration, preview without committing, undo/redo, redo clearing after a new change, rejection of unsafe recipe keys, labelled sample recipe load/preview/apply, export download, calm-mode suppression of nonessential notifications, sound-pack state and wallpaper-recipe editing.
+The new browser test covers: legacy wallpaper/accent/history migration, preview without committing, undo/redo, redo clearing after a new change, rejection of unsafe recipe keys, labelled sample recipe load/preview/apply, export download, calm-mode suppression of nonessential notifications, sound-pack state, wallpaper-recipe editing and preview cleanup when Workshop closes.
 
 Browser tooling was available: Playwright 1.60.0 driving Chromium revision 1223, headless. Evidence at 1024×768 CSS pixels; HiDPI uses device scale factor 2 (2048×1536 PNG). Tests and screenshots block the existing opt-in tracker; the new prototype views issue no network requests of their own.
 

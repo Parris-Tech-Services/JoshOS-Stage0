@@ -1787,6 +1787,8 @@
 
       return function () {
         document.removeEventListener('joshos:settings-history', onSettingsHistory);
+        var historyOpen = JoshOS.windows().some(function (win) { return win.appId === 'history'; });
+        if (JoshOS.settingsPreview() && !historyOpen) JoshOS.endSettingsPreview();
       };
     }
   });
