@@ -70,6 +70,12 @@ Or build the single-file version:
 node scripts/build-shell.mjs   # -> dist/josh-os-shell.html
 ```
 
+Prototype checks (requires Playwright with Chromium):
+
+```sh
+node tests/shell-prototype.cjs
+```
+
 ## Build a bootable ISO
 
 Josh OS can now be wrapped in an ArchISO live image for VirtualBox testing:
@@ -88,8 +94,14 @@ Wayland compositor. See [iso/README.md](iso/README.md) and
 
 Movable and resizable windows, focus stack, minimise/maximise, edge snapping
 (drag to left/right edge or top), dock with running indicators, menubar clock,
-light/dark themes, accent colours, wallpapers, notifications, and five apps:
-About, Files, Terminal, Text Editor, Settings.
+light/dark/system themes, high contrast, reduced motion, two restrained accents,
+token-driven wallpapers, notifications, and seven apps: Home, About, Files,
+Terminal, Text Editor, Settings and Recovery. Home is the starting surface and
+includes an optional tour, truthful app capability badges, searchable actions
+with visible keyboard hints and an explanatory empty-desktop hint. Recovery is a
+clearly labelled interface prototype only: it has no backend, collects no
+credentials and exposes no privileged action. See
+[docs/prototypes/stage0-design-batch.md](docs/prototypes/stage0-design-batch.md).
 
 The live ISO also configures NetworkManager-backed DHCP and Wi-Fi, IPv4/IPv6,
 systemd-resolved DNS, NTP clock synchronisation and the system CA trust store.
