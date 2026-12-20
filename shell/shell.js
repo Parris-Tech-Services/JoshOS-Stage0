@@ -17,8 +17,14 @@ var JoshOS = (function () {
     windows: [],     // live window records
     zTop: 100,
     seq: 0,
-    focused: null
+    focused: null,
+    overlayEl: null,
+    overlayReturn: null,
+    launcher: null,
+    tour: null
   };
+
+  var IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
 
   /* ---------- persistence (best effort; file:// may refuse) ---------- */
 
@@ -36,7 +42,7 @@ var JoshOS = (function () {
   /* ---------- app registry ---------- */
 
   // An app declares what it is and how to fill a window body. Nothing else.
-  // { id, name, glyph, width, height, mount(bodyEl, win) }
+  // { id, name, icon, width, height, capability, keywords, mount(bodyEl, win) }
   function registerApp(app) {
     state.apps[app.id] = app;
   }
@@ -72,6 +78,7 @@ var JoshOS = (function () {
     if (existing) {
       if (existing.state === 'minimised') restore(existing);
       focus(existing);
+      if (existing.el.focus) existing.el.focus();
       return existing;
     }
     return createWindow(app);
@@ -101,7 +108,9 @@ var JoshOS = (function () {
     state.windows.push(win);
     focus(win);
     app.mount(win.el.querySelector('.window-body'), win);
+    if (win.el.focus) win.el.focus();
     syncDock();
+    syncDesktopHint();
     return win;
   }
 
@@ -111,6 +120,7 @@ var JoshOS = (function () {
     el.id = win.id;
     el.setAttribute('role', 'dialog');
     el.setAttribute('aria-label', win.title);
+    el.tabIndex = -1;
     el.style.left = win.x + 'px';
     el.style.top = win.y + 'px';
     el.style.width = win.w + 'px';
@@ -119,11 +129,17 @@ var JoshOS = (function () {
     var bar = document.createElement('header');
     bar.className = 'titlebar';
     bar.innerHTML =
-      '<button class="win-btn close" title="Close">\u2715</button>' +
-      '<button class="win-btn min" title="Minimise">\u2500</button>' +
-      '<button class="win-btn max" title="Maximise">\u25A1</button>' +
+      '<button class="win-btn close" title="Close" aria-label="Close window"></button>' +
+      '<button class="win-btn min" title="Minimise" aria-label="Minimise window"></button>' +
+      '<button class="win-btn max" title="Maximise" aria-label="Maximise window"></button>' +
       '<span class="title"></span>';
-    bar.querySelector('.title').textContent = (app.glyph ? app.glyph + '  ' : '') + win.title;
+    bar.querySelector('.close').innerHTML = JoshIcons.svg('close', 13);
+    bar.querySelector('.min').innerHTML = JoshIcons.svg('minimise', 13);
+    bar.querySelector('.max').innerHTML = JoshIcons.svg('maximise', 13);
+    bar.querySelector('.title').innerHTML =
+      '<span class="title-icon">' + JoshIcons.svg(app.icon || 'info', 15) + '</span>' +
+      '<span class="title-text"></span>';
+    bar.querySelector('.title-text').textContent = win.title;
 
     var body = document.createElement('div');
     body.className = 'window-body';
@@ -165,10 +181,15 @@ var JoshOS = (function () {
     if (state.focused === win) {
       state.focused = null;
       var next = state.windows[state.windows.length - 1];
-      if (next) focus(next);
-      else document.querySelector('#menubar .active-app').textContent = '';
+      if (next) {
+        focus(next);
+        if (next.el.focus) next.el.focus();
+      } else {
+        document.querySelector('#menubar .active-app').textContent = '';
+      }
     }
     syncDock();
+    syncDesktopHint();
   }
 
   function minimise(win) {
@@ -178,11 +199,14 @@ var JoshOS = (function () {
       state.focused = null;
       document.querySelector('#menubar .active-app').textContent = '';
     }
+    syncDock();
+    syncDesktopHint();
   }
 
   function restore(win) {
     win.state = 'normal';
     win.el.dataset.state = 'normal';
+    syncDesktopHint();
   }
 
   function place(win, rect, animate) {
@@ -302,12 +326,20 @@ var JoshOS = (function () {
       var b = document.createElement('button');
       b.className = 'dock-item';
       b.dataset.app = app.id;
-      b.title = app.name;
-      b.textContent = app.glyph;
+      b.title = app.name + ' — ' + app.capability.badge;
+      b.setAttribute('aria-label', app.name + ' (' + app.capability.badge + ')');
+      b.innerHTML = JoshIcons.svg(app.icon || 'info', 24);
       b.onclick = function () { openApp(app.id); };
       dock.appendChild(b);
     });
     syncDock();
+  }
+
+  function syncDesktopHint() {
+    var hint = document.getElementById('desktop-hint');
+    if (!hint) return;
+    var visible = state.windows.filter(function (w) { return w.state !== 'minimised'; });
+    hint.hidden = visible.length !== 0;
   }
 
   function notify(title, body) {
@@ -335,45 +367,537 @@ var JoshOS = (function () {
   /* ---------- theming ---------- */
 
   var WALLPAPERS = {
-    pine:   'linear-gradient(160deg, #1d3a34, #14171a 62%)',
-    slate:  'linear-gradient(160deg, #26303a, #14171a 62%)',
-    clay:   'linear-gradient(160deg, #3a2a24, #171412 62%)',
-    plain:  'var(--color-bg)'
+    dusk: 'var(--wallpaper-dusk)',
+    ember: 'var(--wallpaper-ember)',
+    canopy: 'var(--wallpaper-canopy)',
+    paper: 'var(--wallpaper-paper)'
   };
 
   function setTheme(mode) {
+    if (['system', 'light', 'dark'].indexOf(mode) === -1) mode = 'system';
     document.documentElement.dataset.theme = mode;
     save('theme', mode);
   }
 
-  function theme() { return document.documentElement.dataset.theme || 'dark'; }
+  function theme() { return document.documentElement.dataset.theme || 'system'; }
+
+  function resolvedTheme() {
+    var mode = theme();
+    if (mode === 'light' || mode === 'dark') return mode;
+    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+
+  function toggleTheme() {
+    setTheme(resolvedTheme() === 'dark' ? 'light' : 'dark');
+  }
 
   function setWallpaper(name) {
-    document.getElementById('desktop').style.setProperty('--wallpaper', WALLPAPERS[name] || WALLPAPERS.pine);
+    if (!WALLPAPERS[name]) name = 'dusk';
+    document.getElementById('desktop').style.setProperty('--wallpaper', WALLPAPERS[name]);
     save('wallpaper', name);
   }
 
-  function setAccent(hex) {
-    document.documentElement.style.setProperty('--color-accent', hex);
-    save('accent', hex);
+  function wallpaper() {
+    var name = load('wallpaper', 'dusk');
+    return WALLPAPERS[name] ? name : 'dusk';
+  }
+
+  function setAccent(name) {
+    if (name === 'jade') document.documentElement.dataset.accent = 'jade';
+    else {
+      name = 'amber';
+      document.documentElement.removeAttribute('data-accent');
+    }
+    save('accent', name);
+  }
+
+  function accent() {
+    return document.documentElement.dataset.accent === 'jade' ? 'jade' : 'amber';
+  }
+
+  function setContrast(mode) {
+    if (mode === 'high') document.documentElement.dataset.contrast = 'high';
+    else {
+      mode = 'normal';
+      document.documentElement.removeAttribute('data-contrast');
+    }
+    save('contrast', mode);
+  }
+
+  function contrast() {
+    return document.documentElement.dataset.contrast === 'high' ? 'high' : 'normal';
+  }
+
+  function prefersReducedMotion() {
+    return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+
+  function setReducedMotion(on) {
+    if (on) document.documentElement.dataset.motion = 'reduced';
+    else document.documentElement.removeAttribute('data-motion');
+    save('reducedMotion', !!on);
+  }
+
+  function reducedMotion() {
+    return load('reducedMotion', false) || prefersReducedMotion();
+  }
+
+  function shortcutHint() { return IS_MAC ? '\u2318K' : 'Ctrl K'; }
+
+  /* ---------- optional first-run tour ---------- */
+
+  var TOUR_STEPS = [
+    {
+      kicker: 'Welcome',
+      title: 'A calmer way into Josh OS',
+      body: 'This short tour is optional, local and dismissible at any point. It never changes system settings, enables privileged actions or reads hardware state.',
+      bullets: ['The Home surface is the default starting point.', 'Nothing here asks for an account or a password.']
+    },
+    {
+      kicker: 'Truthful apps',
+      title: 'Every app says what it can really do',
+      body: 'Home and search show a capability badge on each app. This is a browser prototype: sample folders and simulated commands stay clearly labelled.',
+      bullets: ['Prototype: sample or local-only behaviour.', 'Image-backed: calls the real service only in the booted Josh OS image.']
+    },
+    {
+      kicker: 'Search',
+      title: 'One place to find apps and actions',
+      body: 'Press ' + shortcutHint() + ' to search apps and actions, or use the Search button in the menubar. The current keyboard hint stays visible wherever it matters.',
+      bullets: ['Arrow keys choose a result; Enter opens it; Esc closes search.', 'Search scope is named: apps and actions, not files or the internet.']
+    },
+    {
+      kicker: 'Recovery',
+      title: 'A calm way back when the desktop struggles',
+      body: 'Recovery is reachable from Home, the menubar and search. This prototype previews safe graphics, sample diagnostics, previous-known-good and manual paths. It does not restart anything or grant access.',
+      bullets: ['Real recovery must be local and authenticated.', 'No universal root password, remote backdoor or insecure privileged autologin.']
+    },
+    {
+      kicker: 'Make it yours',
+      title: 'Light, dark, high contrast and calm motion',
+      body: 'Settings applies these appearance choices immediately and remembers them locally. Reduce motion also follows the system preference.',
+      bullets: ['The accent stays restrained and luminous.', 'Wallpapers are original and cheap to draw on older hardware.']
+    }
+  ];
+
+  function tourSeen() { return !!load('tourSeen', false); }
+
+  function markTourSeen() { save('tourSeen', true); }
+
+  function startTour(options) {
+    if (state.overlayEl) return;
+    state.tour = { index: 0, options: options || {} };
+    var overlay = document.createElement('div');
+    overlay.className = 'overlay tour-backdrop';
+    overlay.dataset.kind = 'tour';
+    overlay.innerHTML = '<div class="tour-card" role="dialog" aria-modal="true" aria-labelledby="tour-title" aria-describedby="tour-body"></div>';
+    state.overlayEl = overlay;
+    state.overlayReturn = document.activeElement;
+    document.getElementById('desktop').appendChild(overlay);
+    renderTourStep();
+  }
+
+  function renderTourStep() {
+    if (!state.tour || !state.overlayEl) return;
+    var i = state.tour.index;
+    var step = TOUR_STEPS[i];
+    var card = state.overlayEl.querySelector('.tour-card');
+    card.innerHTML = '';
+
+    var top = document.createElement('div');
+    top.className = 'tour-top';
+    var count = document.createElement('span');
+    count.className = 'eyebrow';
+    count.textContent = step.kicker + '  \u00b7  ' + (i + 1) + ' of ' + TOUR_STEPS.length;
+    top.appendChild(count);
+    var skip = document.createElement('button');
+    skip.className = 'btn ghost btn-small';
+    skip.textContent = 'Skip tour';
+    skip.onclick = function () { closeTour(); };
+    top.appendChild(skip);
+    card.appendChild(top);
+
+    var h = document.createElement('h2');
+    h.id = 'tour-title';
+    h.textContent = step.title;
+    card.appendChild(h);
+
+    var body = document.createElement('p');
+    body.id = 'tour-body';
+    body.textContent = step.body;
+    card.appendChild(body);
+
+    if (step.bullets && step.bullets.length) {
+      var ul = document.createElement('ul');
+      ul.className = 'tour-bullets';
+      step.bullets.forEach(function (text) {
+        var li = document.createElement('li');
+        li.textContent = text;
+        ul.appendChild(li);
+      });
+      card.appendChild(ul);
+    }
+
+    var actions = document.createElement('div');
+    actions.className = 'tour-actions';
+    if (i > 0) {
+      var back = document.createElement('button');
+      back.className = 'btn ghost';
+      back.textContent = 'Back';
+      back.onclick = function () { state.tour.index -= 1; renderTourStep(); };
+      actions.appendChild(back);
+    }
+    var next = document.createElement('button');
+    next.className = 'btn';
+    next.textContent = i === TOUR_STEPS.length - 1 ? 'Finish tour' : 'Next';
+    next.onclick = function () {
+      if (i === TOUR_STEPS.length - 1) closeTour();
+      else { state.tour.index += 1; renderTourStep(); }
+    };
+    actions.appendChild(next);
+    card.appendChild(actions);
+
+    next.focus();
+  }
+
+  function closeTour() {
+    if (!state.overlayEl || state.overlayEl.dataset.kind !== 'tour') return;
+    var options = (state.tour && state.tour.options) || {};
+    state.tour = null;
+    teardownOverlay(true);
+    markTourSeen();
+    document.dispatchEvent(new CustomEvent('joshos:tour-done'));
+    if (typeof options.onClose === 'function') options.onClose();
+  }
+
+  /* ---------- searchable command palette ---------- */
+
+  function launcherCommands() {
+    var commands = [
+      {
+        id: 'cmd-theme-light', title: 'Use light theme', subtitle: 'Appearance \u00b7 applies immediately',
+        icon: 'theme', keywords: 'appearance light theme',
+        run: function () { closeLauncher(); setTheme('light'); notify('Appearance', 'Light theme active.'); }
+      },
+      {
+        id: 'cmd-theme-dark', title: 'Use dark theme', subtitle: 'Appearance \u00b7 applies immediately',
+        icon: 'theme', keywords: 'appearance dark theme',
+        run: function () { closeLauncher(); setTheme('dark'); notify('Appearance', 'Dark theme active.'); }
+      },
+      {
+        id: 'cmd-theme-system', title: 'Follow the system theme', subtitle: 'Appearance \u00b7 light or dark from this computer',
+        icon: 'theme', keywords: 'appearance system automatic theme',
+        run: function () { closeLauncher(); setTheme('system'); notify('Appearance', 'Theme now follows the system.'); }
+      },
+      {
+        id: 'cmd-contrast', title: contrast() === 'high' ? 'Turn off high contrast' : 'Turn on high contrast',
+        subtitle: 'Accessibility \u00b7 stronger text and borders', icon: 'settings',
+        keywords: 'accessibility contrast high visibility',
+        run: function () {
+          closeLauncher();
+          setContrast(contrast() === 'high' ? 'normal' : 'high');
+          notify('Accessibility', contrast() === 'high' ? 'High contrast on.' : 'High contrast off.');
+        }
+      },
+      {
+        id: 'cmd-motion', title: reducedMotion() ? 'Reduce motion (already on)' : 'Reduce motion',
+        subtitle: 'Accessibility \u00b7 follows the system preference', icon: 'settings',
+        keywords: 'accessibility motion animation animation reduced',
+        run: function () {
+          closeLauncher();
+          if (reducedMotion()) {
+            notify('Accessibility', 'Reduced motion is already on, or requested by the system.');
+          } else {
+            setReducedMotion(true);
+            notify('Accessibility', 'Reduced motion on.');
+          }
+        }
+      },
+      {
+        id: 'cmd-accent', title: accent() === 'jade' ? 'Use warm amber accent' : 'Use jade accent',
+        subtitle: 'Appearance \u00b7 restrained luminous accent', icon: 'settings',
+        keywords: 'appearance accent colour color amber jade',
+        run: function () {
+          closeLauncher();
+          setAccent(accent() === 'jade' ? 'amber' : 'jade');
+          notify('Appearance', accent() === 'jade' ? 'Jade accent active.' : 'Warm amber accent active.');
+        }
+      },
+      {
+        id: 'cmd-tour', title: 'Start the optional tour', subtitle: 'Five short steps \u00b7 dismissible at any point',
+        icon: 'tour', keywords: 'tour welcome onboarding help',
+        run: function () { closeLauncher(); startTour(); }
+      }
+    ];
+    return commands;
+  }
+
+  function launcherItems(query) {
+    var q = (query || '').trim().toLowerCase();
+    var items = apps().map(function (app) {
+      return {
+        id: 'app-' + app.id,
+        title: app.name,
+        subtitle: app.capability.detail,
+        badge: app.capability.badge,
+        icon: app.icon || 'info',
+        keywords: [app.id, app.name, app.capability.badge, app.capability.detail, app.keywords || ''].join(' '),
+        run: function () { closeLauncher(); openApp(app.id); }
+      };
+    }).concat(launcherCommands());
+
+    if (!q) return items;
+    var parts = q.split(/\s+/);
+    return items.filter(function (item) {
+      var haystack = (item.title + ' ' + item.subtitle + ' ' + item.keywords).toLowerCase();
+      return parts.every(function (part) { return haystack.indexOf(part) !== -1; });
+    });
+  }
+
+  function openLauncher() {
+    if (state.overlayEl) return;
+    var overlay = document.createElement('div');
+    overlay.className = 'overlay palette-backdrop';
+    overlay.dataset.kind = 'launcher';
+    overlay.innerHTML =
+      '<div class="command-palette" role="dialog" aria-modal="true" aria-label="Search apps and actions">' +
+        '<div class="palette-search">' +
+          '<span class="palette-search-icon">' + JoshIcons.svg('search', 18) + '</span>' +
+          '<input id="launcher-input" type="text" role="combobox" autocomplete="off" spellcheck="false" ' +
+            'aria-expanded="true" aria-controls="launcher-results" aria-autocomplete="list" ' +
+            'placeholder="Search apps and actions\u2026">' +
+          '<kbd>Esc</kbd>' +
+        '</div>' +
+        '<ul id="launcher-results" class="palette-results" role="listbox" aria-label="Apps and actions"></ul>' +
+        '<div class="palette-footer">' +
+          '<span><kbd>\u2191</kbd><kbd>\u2193</kbd> choose</span>' +
+          '<span><kbd>Enter</kbd> open</span>' +
+          '<span><kbd>' + shortcutHint() + '</kbd> close or reopen</span>' +
+          '<span class="palette-scope">Scope: apps and actions</span>' +
+        '</div>' +
+      '</div>';
+    state.overlayEl = overlay;
+    state.overlayReturn = document.activeElement;
+    document.getElementById('desktop').appendChild(overlay);
+    state.launcher = {
+      input: overlay.querySelector('#launcher-input'),
+      list: overlay.querySelector('#launcher-results'),
+      items: [],
+      active: 0
+    };
+
+    var l = state.launcher;
+    l.input.addEventListener('input', function () { renderLauncher(l.input.value); });
+    l.input.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        moveLauncher(1);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        moveLauncher(-1);
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        var item = l.items[l.active];
+        if (item) item.run();
+      }
+    });
+    overlay.addEventListener('mousedown', function (e) {
+      if (e.target === overlay) closeLauncher();
+    });
+    renderLauncher('');
+    l.input.focus();
+  }
+
+  function renderLauncher(query) {
+    var l = state.launcher;
+    if (!l) return;
+    l.items = launcherItems(query);
+    l.active = 0;
+    l.list.innerHTML = '';
+
+    if (!l.items.length) {
+      var empty = document.createElement('li');
+      empty.className = 'palette-empty';
+      empty.setAttribute('role', 'presentation');
+      empty.textContent = 'No apps or actions match \u201c' + query.trim() + '\u201d. Try \u201crecovery\u201d or \u201ctheme\u201d.';
+      l.list.appendChild(empty);
+      l.input.removeAttribute('aria-activedescendant');
+      return;
+    }
+
+    l.items.forEach(function (item, index) {
+      var li = document.createElement('li');
+      li.className = 'palette-item';
+      li.id = 'launcher-option-' + index;
+      li.setAttribute('role', 'option');
+      li.setAttribute('aria-selected', index === 0 ? 'true' : 'false');
+
+      var icon = document.createElement('span');
+      icon.className = 'palette-item-icon';
+      icon.innerHTML = JoshIcons.svg(item.icon, 18);
+      var main = document.createElement('span');
+      main.className = 'palette-item-main';
+      var title = document.createElement('span');
+      title.className = 'palette-item-title';
+      title.textContent = item.title;
+      var subtitle = document.createElement('span');
+      subtitle.className = 'palette-item-subtitle';
+      subtitle.textContent = item.subtitle;
+      main.appendChild(title);
+      main.appendChild(subtitle);
+      li.appendChild(icon);
+      li.appendChild(main);
+      if (item.badge) {
+        var badge = document.createElement('span');
+        badge.className = 'badge badge-capability';
+        badge.textContent = item.badge;
+        li.appendChild(badge);
+      }
+      li.addEventListener('mousemove', function () { setLauncherActive(index, false); });
+      li.addEventListener('click', function () { item.run(); });
+      l.list.appendChild(li);
+    });
+    updateLauncherActive(true);
+  }
+
+  function moveLauncher(delta) {
+    var l = state.launcher;
+    if (!l || !l.items.length) return;
+    var next = (l.active + delta + l.items.length) % l.items.length;
+    setLauncherActive(next, true);
+  }
+
+  function setLauncherActive(index, scroll) {
+    var l = state.launcher;
+    if (!l) return;
+    l.active = index;
+    updateLauncherActive(scroll);
+  }
+
+  function updateLauncherActive(scroll) {
+    var l = state.launcher;
+    if (!l) return;
+    [].forEach.call(l.list.children, function (li, index) {
+      var selected = index === l.active;
+      li.setAttribute('aria-selected', selected ? 'true' : 'false');
+      if (selected && scroll) li.scrollIntoView({ block: 'nearest' });
+    });
+    if (l.items.length) l.input.setAttribute('aria-activedescendant', 'launcher-option-' + l.active);
+  }
+
+  function closeLauncher() {
+    if (!state.overlayEl || state.overlayEl.dataset.kind !== 'launcher') return;
+    state.launcher = null;
+    teardownOverlay(true);
+  }
+
+  /* ---------- shared overlay helpers ---------- */
+
+  function focusableIn(container) {
+    var selector = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), ' +
+      'textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    return [].slice.call(container.querySelectorAll(selector)).filter(function (el) {
+      return el.getClientRects().length > 0;
+    });
+  }
+
+  function trapFocus(e, container) {
+    var items = focusableIn(container);
+    if (!items.length) { e.preventDefault(); return; }
+    var first = items[0];
+    var last = items[items.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    } else if (!container.contains(document.activeElement)) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
+
+  function teardownOverlay(restoreFocus) {
+    var el = state.overlayEl;
+    if (!el) return;
+    state.overlayEl = null;
+    if (el.parentNode) el.parentNode.removeChild(el);
+    var ret = state.overlayReturn;
+    state.overlayReturn = null;
+    if (restoreFocus && ret && typeof ret.focus === 'function') {
+      try { ret.focus(); } catch (e) { /* element may be gone */ }
+    }
   }
 
   /* ---------- boot ---------- */
 
   function boot() {
-    setTheme(load('theme', 'dark'));
-    setWallpaper(load('wallpaper', 'pine'));
-    var accent = load('accent', null);
-    if (accent) setAccent(accent);
+    setTheme(load('theme', 'system'));
+    setWallpaper(load('wallpaper', 'dusk'));
+    setContrast(load('contrast', 'normal'));
+    setAccent(load('accent', 'amber'));
+    setReducedMotion(load('reducedMotion', false));
+
+    var brandMark = document.getElementById('brand-mark');
+    if (brandMark) brandMark.innerHTML = JoshIcons.svg('mark', 20);
+    var hintMark = document.getElementById('hint-mark');
+    if (hintMark) hintMark.innerHTML = JoshIcons.svg('mark', 28);
+    var hintShortcut = document.getElementById('hint-shortcut');
+    if (hintShortcut) hintShortcut.textContent = shortcutHint();
+
+    var launcherButton = document.getElementById('launcher-button');
+    if (launcherButton) {
+      launcherButton.innerHTML =
+        '<span class="launcher-icon">' + JoshIcons.svg('search', 15) + '</span>' +
+        '<span>Search</span><kbd id="launcher-hint">' + shortcutHint() + '</kbd>';
+      launcherButton.onclick = openLauncher;
+    }
+
+    var themeToggle = document.getElementById('theme-toggle');
+    if (themeToggle) {
+      themeToggle.innerHTML = JoshIcons.svg('theme', 17);
+      themeToggle.onclick = function () {
+        toggleTheme();
+        notify('Appearance', 'Switched to the ' + resolvedTheme() + ' theme.');
+      };
+    }
+    var settingsButton = document.getElementById('settings-button');
+    if (settingsButton) {
+      settingsButton.innerHTML = JoshIcons.svg('settings', 17);
+      settingsButton.onclick = function () { openApp('settings'); };
+    }
+    var recoveryButton = document.getElementById('recovery-button');
+    if (recoveryButton) {
+      recoveryButton.innerHTML = JoshIcons.svg('recovery', 17);
+      recoveryButton.onclick = function () { openApp('recovery'); };
+    }
+    var hintHome = document.getElementById('hint-home');
+    if (hintHome) hintHome.onclick = function () { openApp('home'); };
 
     buildDock();
     startClock();
-
-    document.getElementById('theme-toggle').onclick = function () {
-      setTheme(theme() === 'dark' ? 'light' : 'dark');
-    };
+    syncDesktopHint();
 
     document.addEventListener('keydown', function (e) {
+      var mod = e.metaKey || e.ctrlKey;
+      if (mod && !e.altKey && (e.key === 'k' || e.key === 'K')) {
+        e.preventDefault();
+        if (state.overlayEl && state.overlayEl.dataset.kind === 'launcher') closeLauncher();
+        else if (!state.overlayEl) openLauncher();
+        return;
+      }
+      if (state.overlayEl) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          if (state.overlayEl.dataset.kind === 'tour') closeTour();
+          else if (state.overlayEl.dataset.kind === 'launcher') closeLauncher();
+          return;
+        }
+        if (e.key === 'Tab') {
+          trapFocus(e, state.overlayEl);
+          return;
+        }
+      }
       if (e.key === 'Escape' && state.focused) closeWindow(state.focused);
     });
 
@@ -383,8 +907,10 @@ var JoshOS = (function () {
       });
     });
 
-    openApp('about');
-    setTimeout(function () { notify('Josh OS', 'Prototype shell running. Try the Terminal.'); }, 700);
+    openApp('home');
+    setTimeout(function () {
+      notify('Josh OS', 'Stage 0 prototype. Press ' + shortcutHint() + ' to search.');
+    }, 700);
   }
 
   return {
@@ -394,9 +920,24 @@ var JoshOS = (function () {
     notify: notify,
     setTheme: setTheme,
     theme: theme,
+    resolvedTheme: resolvedTheme,
+    toggleTheme: toggleTheme,
     setWallpaper: setWallpaper,
+    wallpaper: wallpaper,
     setAccent: setAccent,
+    accent: accent,
+    setContrast: setContrast,
+    contrast: contrast,
+    setReducedMotion: setReducedMotion,
+    reducedMotion: reducedMotion,
     wallpapers: WALLPAPERS,
+    shortcutHint: shortcutHint,
+    openLauncher: openLauncher,
+    closeLauncher: closeLauncher,
+    startTour: startTour,
+    closeTour: closeTour,
+    tourSeen: tourSeen,
+    markTourSeen: markTourSeen,
     windows: function () { return state.windows.slice(); },
     apps: apps,
     boot: boot

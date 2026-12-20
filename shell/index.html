@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="system">
 <head>
 <script defer src="https://parris-analytics.parris-neathaustralia.workers.dev/tracker.js" data-site="joshos-shell" referrerpolicy="no-referrer"></script>
 
@@ -13,21 +13,39 @@
 
 <div id="desktop">
   <div id="snap-preview"></div>
+  <div id="desktop-hint" hidden>
+    <div class="desktop-hint-card">
+      <span id="hint-mark" class="hint-mark" aria-hidden="true"></span>
+      <div>
+        <strong>Nothing open yet.</strong>
+        <div>Press <kbd id="hint-shortcut"></kbd> to search, or
+          <button id="hint-home" class="link-button">open Home</button>.</div>
+      </div>
+    </div>
+  </div>
   <div id="notifications"></div>
 </div>
 
 <header id="menubar">
-  <span class="brand">Josh OS</span>
-  <span class="active-app"></span>
+  <span class="brand">
+    <span id="brand-mark" class="brand-mark" aria-hidden="true"></span>
+    <span class="brand-name">Josh OS</span>
+  </span>
+  <span class="stage-pill">Stage 0 prototype</span>
+  <button id="launcher-button" class="launcher-button" aria-label="Search apps and actions"></button>
+  <span class="active-app" aria-live="polite"></span>
   <span class="spacer"></span>
   <span class="status">
-    <button id="theme-toggle" title="Toggle light/dark">&#9681;</button>
+    <button id="recovery-button" class="icon-btn" title="Open Recovery prototype" aria-label="Open Recovery prototype"></button>
+    <button id="settings-button" class="icon-btn" title="Open Settings" aria-label="Open Settings"></button>
+    <button id="theme-toggle" class="icon-btn" title="Toggle light and dark theme" aria-label="Toggle light and dark theme"></button>
     <span class="clock"></span>
   </span>
 </header>
 
 <nav id="dock" aria-label="Dock"></nav>
 
+<script src="icons.js"></script>
 <script src="shell.js"></script>
 <script src="apps.js"></script>
 </body>
