@@ -21,7 +21,8 @@ var JoshOS = (function () {
     overlayEl: null,
     overlayReturn: null,
     launcher: null,
-    tour: null
+    tour: null,
+    settingsPreview: null
   };
 
   var IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
@@ -71,7 +72,7 @@ var JoshOS = (function () {
 
   function openApp(id) {
     var app = state.apps[id];
-    if (!app) { notify('Josh OS', 'No app registered as "' + id + '"'); return null; }
+    if (!app) { notify('Josh OS', 'No app registered as "' + id + '"', true); return null; }
 
     // One window per app for now. Re-opening focuses the existing one.
     var existing = state.windows.filter(function (w) { return w.appId === id; })[0];
@@ -529,7 +530,9 @@ var JoshOS = (function () {
     hint.hidden = visible.length !== 0;
   }
 
-  function notify(title, body) {
+  function notify(title, body, important) {
+    if (calmMode() && !important) return;
+    if (!calmMode() && soundPack() === 'chime') playSoundCue();
     var host = document.getElementById('notifications');
     var n = document.createElement('div');
     n.className = 'notification';
@@ -551,7 +554,7 @@ var JoshOS = (function () {
     setInterval(tick, 10000);
   }
 
-  /* ---------- theming ---------- */
+  /* ---------- theming, supported settings and history ---------- */
 
   var WALLPAPERS = {
     dusk: 'var(--wallpaper-dusk)',
@@ -560,10 +563,39 @@ var JoshOS = (function () {
     paper: 'var(--wallpaper-paper)'
   };
 
-  function setTheme(mode) {
+  var LEGACY_WALLPAPERS = { pine: 'dusk', slate: 'canopy', clay: 'ember', plain: 'paper' };
+  var HISTORY_LIMIT = 30;
+  var audioContext = null;
+
+  var ALLOWED_SETTINGS = {
+    theme: ['system', 'light', 'dark'],
+    contrast: ['normal', 'high'],
+    accent: ['amber', 'jade'],
+    wallpaper: ['dusk', 'ember', 'canopy', 'paper'],
+    reducedMotion: 'boolean',
+    calm: 'boolean',
+    sound: ['off', 'chime']
+  };
+
+  var SETTING_LABELS = {
+    theme: 'Theme',
+    contrast: 'Contrast',
+    accent: 'Accent',
+    wallpaper: 'Wallpaper',
+    reducedMotion: 'Reduced motion',
+    calm: 'Calm mode',
+    sound: 'Sound cues'
+  };
+
+  function applyTheme(mode) {
     if (['system', 'light', 'dark'].indexOf(mode) === -1) mode = 'system';
     document.documentElement.dataset.theme = mode;
     save('theme', mode);
+  }
+
+  function setTheme(mode, source) {
+    if (['system', 'light', 'dark'].indexOf(mode) === -1) mode = 'system';
+    applySettingsChange({ theme: mode }, { source: source || 'Appearance' });
   }
 
   function theme() { return document.documentElement.dataset.theme || 'system'; }
@@ -574,14 +606,19 @@ var JoshOS = (function () {
     return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   }
 
-  function toggleTheme() {
-    setTheme(resolvedTheme() === 'dark' ? 'light' : 'dark');
+  function toggleTheme(source) {
+    setTheme(resolvedTheme() === 'dark' ? 'light' : 'dark', source || 'Menubar');
   }
 
-  function setWallpaper(name) {
+  function applyWallpaper(name) {
     if (!WALLPAPERS[name]) name = 'dusk';
     document.getElementById('desktop').style.setProperty('--wallpaper', WALLPAPERS[name]);
     save('wallpaper', name);
+  }
+
+  function setWallpaper(name, source) {
+    if (!WALLPAPERS[name]) name = 'dusk';
+    applySettingsChange({ wallpaper: name }, { source: source || 'Appearance' });
   }
 
   function wallpaper() {
@@ -589,7 +626,7 @@ var JoshOS = (function () {
     return WALLPAPERS[name] ? name : 'dusk';
   }
 
-  function setAccent(name) {
+  function applyAccent(name) {
     if (name === 'jade') document.documentElement.dataset.accent = 'jade';
     else {
       name = 'amber';
@@ -598,17 +635,27 @@ var JoshOS = (function () {
     save('accent', name);
   }
 
+  function setAccent(name, source) {
+    if (name !== 'jade') name = 'amber';
+    applySettingsChange({ accent: name }, { source: source || 'Appearance' });
+  }
+
   function accent() {
     return document.documentElement.dataset.accent === 'jade' ? 'jade' : 'amber';
   }
 
-  function setContrast(mode) {
+  function applyContrast(mode) {
     if (mode === 'high') document.documentElement.dataset.contrast = 'high';
     else {
       mode = 'normal';
       document.documentElement.removeAttribute('data-contrast');
     }
     save('contrast', mode);
+  }
+
+  function setContrast(mode, source) {
+    if (mode !== 'high') mode = 'normal';
+    applySettingsChange({ contrast: mode }, { source: source || 'Accessibility' });
   }
 
   function contrast() {
@@ -619,14 +666,340 @@ var JoshOS = (function () {
     return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   }
 
-  function setReducedMotion(on) {
+  function applyReducedMotion(on) {
     if (on) document.documentElement.dataset.motion = 'reduced';
     else document.documentElement.removeAttribute('data-motion');
     save('reducedMotion', !!on);
   }
 
+  function setReducedMotion(on, source) {
+    applySettingsChange({ reducedMotion: !!on }, { source: source || 'Accessibility' });
+  }
+
   function reducedMotion() {
     return load('reducedMotion', false) || prefersReducedMotion();
+  }
+
+  function applyCalmMode(on) {
+    save('calmMode', !!on);
+    document.documentElement.dataset.calm = on ? 'true' : 'false';
+  }
+
+  function setCalmMode(on, source) {
+    applySettingsChange({ calm: !!on }, { source: source || 'Workshop' });
+  }
+
+  function calmMode() {
+    return load('calmMode', false) === true;
+  }
+
+  function applySoundPack(name) {
+    if (name !== 'chime') name = 'off';
+    save('soundPack', name);
+  }
+
+  function setSoundPack(name, source) {
+    if (name !== 'chime') name = 'off';
+    applySettingsChange({ sound: name }, { source: source || 'Workshop' });
+  }
+
+  function soundPack() {
+    return load('soundPack', 'off') === 'chime' ? 'chime' : 'off';
+  }
+
+  function playSoundCue(force) {
+    if (calmMode()) return false;
+    if (!force && soundPack() === 'off') return false;
+    var AudioCtor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtor) return false;
+    try {
+      if (!audioContext) audioContext = new AudioCtor();
+      var now = audioContext.currentTime;
+      [659.25, 783.99].forEach(function (frequency, index) {
+        var oscillator = audioContext.createOscillator();
+        var gain = audioContext.createGain();
+        var start = now + index * 0.12;
+        oscillator.type = 'sine';
+        oscillator.frequency.value = frequency;
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(0.06, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.24);
+        oscillator.connect(gain);
+        gain.connect(audioContext.destination);
+        oscillator.start(start);
+        oscillator.stop(start + 0.26);
+      });
+      if (audioContext.state === 'suspended' && audioContext.resume) audioContext.resume();
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function rawSettingsSnapshot() {
+    return {
+      theme: theme(),
+      contrast: contrast(),
+      accent: accent(),
+      wallpaper: wallpaper(),
+      reducedMotion: !!load('reducedMotion', false),
+      calm: calmMode(),
+      sound: soundPack()
+    };
+  }
+
+  function settingsSnapshot() {
+    return JSON.parse(JSON.stringify(rawSettingsSnapshot()));
+  }
+
+  function settingValueLabel(key, value) {
+    if (typeof value === 'boolean') return value ? 'on' : 'off';
+    return String(value);
+  }
+
+  function describeSettingsChange(beforePatch, afterPatch) {
+    return Object.keys(afterPatch).map(function (key) {
+      return (SETTING_LABELS[key] || key) + ' ' +
+        settingValueLabel(key, beforePatch[key]) + ' \u2192 ' + settingValueLabel(key, afterPatch[key]);
+    }).join('; ');
+  }
+
+  function validateSettingsPatch(input) {
+    var errors = [];
+    var patch = {};
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+      return { ok: false, errors: ['Recipe must be a JSON object.'], patch: patch };
+    }
+
+    var source = input;
+    if (input.settings && typeof input.settings === 'object' && !Array.isArray(input.settings)) {
+      Object.keys(input).forEach(function (key) {
+        if (['$schema', 'name', 'description', 'settings'].indexOf(key) === -1) {
+          errors.push('Unsupported recipe field: ' + key);
+        }
+      });
+      if (input.name !== undefined && typeof input.name !== 'string') errors.push('Recipe name must be text.');
+      source = input.settings;
+    }
+
+    Object.keys(source).forEach(function (key) {
+      if (!Object.prototype.hasOwnProperty.call(ALLOWED_SETTINGS, key)) {
+        errors.push('Unsupported setting: ' + key);
+        return;
+      }
+      var rule = ALLOWED_SETTINGS[key];
+      var value = source[key];
+      if (rule === 'boolean') {
+        if (typeof value !== 'boolean') errors.push(key + ' must be true or false.');
+        else patch[key] = value;
+      } else if (typeof value !== 'string' || rule.indexOf(value) === -1) {
+        errors.push(key + ' must be one of: ' + rule.join(', ') + '.');
+      } else {
+        patch[key] = value;
+      }
+    });
+
+    if (!errors.length && !Object.keys(patch).length) errors.push('Recipe contains no supported settings.');
+    return { ok: errors.length === 0, errors: errors, patch: patch };
+  }
+
+  function recipeName(recipe) {
+    if (recipe && typeof recipe.name === 'string' && recipe.name.trim()) return recipe.name.trim().slice(0, 60);
+    return 'Workshop recipe';
+  }
+
+  function applySettingsPatch(patch) {
+    if (Object.prototype.hasOwnProperty.call(patch, 'theme')) applyTheme(patch.theme);
+    if (Object.prototype.hasOwnProperty.call(patch, 'contrast')) applyContrast(patch.contrast);
+    if (Object.prototype.hasOwnProperty.call(patch, 'accent')) applyAccent(patch.accent);
+    if (Object.prototype.hasOwnProperty.call(patch, 'wallpaper')) applyWallpaper(patch.wallpaper);
+    if (Object.prototype.hasOwnProperty.call(patch, 'reducedMotion')) applyReducedMotion(patch.reducedMotion);
+    if (Object.prototype.hasOwnProperty.call(patch, 'calm')) applyCalmMode(patch.calm);
+    if (Object.prototype.hasOwnProperty.call(patch, 'sound')) applySoundPack(patch.sound);
+  }
+
+  function notifySettingsHistory() {
+    document.dispatchEvent(new CustomEvent('joshos:settings-history'));
+  }
+
+  function saveHistoryStore(store) {
+    store.version = 1;
+    save('settingHistory', store);
+  }
+
+  function normalizeHistoryList(list) {
+    return (Array.isArray(list) ? list : []).map(function (entry, index) {
+      if (!entry || typeof entry !== 'object') return null;
+      var beforeResult = validateSettingsPatch(entry.before || {});
+      var afterResult = validateSettingsPatch(entry.after || {});
+      var before = beforeResult.ok ? beforeResult.patch : {};
+      var after = afterResult.ok ? afterResult.patch : {};
+      if (!Object.keys(before).length && !Object.keys(after).length) return null;
+      return {
+        id: typeof entry.id === 'string' ? entry.id : 'migrated-' + (index + 1),
+        at: typeof entry.at === 'string' ? entry.at : new Date().toISOString(),
+        label: typeof entry.label === 'string' ? entry.label : 'Imported change',
+        source: typeof entry.source === 'string' ? entry.source : 'Imported',
+        before: before,
+        after: after
+      };
+    }).filter(Boolean);
+  }
+
+  function historyStore() {
+    var raw = load('settingHistory', null);
+    var undo = [];
+    var redo = [];
+    if (Array.isArray(raw)) {
+      undo = raw;
+    } else if (raw && typeof raw === 'object') {
+      if (Array.isArray(raw.undo)) undo = raw.undo;
+      else if (Array.isArray(raw.entries)) undo = raw.entries;
+      if (Array.isArray(raw.redo)) redo = raw.redo;
+    }
+    return { version: 1, undo: normalizeHistoryList(undo), redo: normalizeHistoryList(redo) };
+  }
+
+  function applySettingsChange(patch, options) {
+    options = options || {};
+    var validation = validateSettingsPatch(patch);
+    if (!validation.ok) return { ok: false, errors: validation.errors, patch: validation.patch };
+    if (state.settingsPreview) endSettingsPreview();
+    var before = rawSettingsSnapshot();
+    applySettingsPatch(validation.patch);
+    var after = rawSettingsSnapshot();
+    var beforePatch = {};
+    var afterPatch = {};
+    Object.keys(validation.patch).forEach(function (key) {
+      if (before[key] !== after[key]) {
+        beforePatch[key] = before[key];
+        afterPatch[key] = after[key];
+      }
+    });
+    if (!Object.keys(afterPatch).length) return { ok: true, changed: false, errors: [] };
+
+    var entry = {
+      id: 'setting-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7),
+      at: new Date().toISOString(),
+      label: options.label || describeSettingsChange(beforePatch, afterPatch),
+      source: options.source || 'Settings',
+      before: beforePatch,
+      after: afterPatch
+    };
+    var store = historyStore();
+    store.undo.push(entry);
+    if (store.undo.length > HISTORY_LIMIT) store.undo = store.undo.slice(-HISTORY_LIMIT);
+    store.redo = [];
+    saveHistoryStore(store);
+    notifySettingsHistory();
+    return { ok: true, changed: true, errors: [], entry: entry };
+  }
+
+  function settingsHistory() {
+    var store = historyStore();
+    return { undo: JSON.parse(JSON.stringify(store.undo)), redo: JSON.parse(JSON.stringify(store.redo)) };
+  }
+
+  function undoSetting() {
+    if (state.settingsPreview) endSettingsPreview();
+    var store = historyStore();
+    var entry = store.undo[store.undo.length - 1];
+    if (!entry) return null;
+    applySettingsPatch(entry.before);
+    store.undo.pop();
+    store.redo.push(entry);
+    saveHistoryStore(store);
+    notifySettingsHistory();
+    return entry;
+  }
+
+  function redoSetting() {
+    if (state.settingsPreview) endSettingsPreview();
+    var store = historyStore();
+    var entry = store.redo[store.redo.length - 1];
+    if (!entry) return null;
+    applySettingsPatch(entry.after);
+    store.redo.pop();
+    store.undo.push(entry);
+    saveHistoryStore(store);
+    notifySettingsHistory();
+    return entry;
+  }
+
+  function startSettingsPreview(patch, label) {
+    var validation = validateSettingsPatch(patch);
+    if (!validation.ok) return { ok: false, errors: validation.errors };
+    if (state.settingsPreview) endSettingsPreview();
+    var base = rawSettingsSnapshot();
+    state.settingsPreview = { base: base, patch: validation.patch, label: label || 'Preview' };
+    applySettingsPatch(validation.patch);
+    notifySettingsHistory();
+    return { ok: true, errors: [], patch: validation.patch, label: state.settingsPreview.label };
+  }
+
+  function endSettingsPreview() {
+    if (!state.settingsPreview) return false;
+    var base = state.settingsPreview.base;
+    state.settingsPreview = null;
+    applySettingsPatch(base);
+    notifySettingsHistory();
+    return true;
+  }
+
+  function settingsPreview() {
+    if (!state.settingsPreview) return null;
+    return {
+      label: state.settingsPreview.label,
+      patch: JSON.parse(JSON.stringify(state.settingsPreview.patch))
+    };
+  }
+
+  function previewSettingsRecipe(recipe, label) {
+    var validation = validateSettingsPatch(recipe);
+    if (!validation.ok) return validation;
+    return startSettingsPreview(validation.patch, label || recipeName(recipe));
+  }
+
+  function applySettingsRecipe(recipe, options) {
+    options = options || {};
+    var validation = validateSettingsPatch(recipe);
+    if (!validation.ok) return validation;
+    var result = applySettingsChange(validation.patch, {
+      label: 'Recipe \u00b7 ' + (options.name || recipeName(recipe)),
+      source: options.source || 'Workshop'
+    });
+    result.errors = result.errors || [];
+    return result;
+  }
+
+  function settingsMigration() {
+    return load('settingsMigration', null);
+  }
+
+  function migrateSettings() {
+    var notes = [];
+    var wp = load('wallpaper', null);
+    if (typeof wp === 'string' && !WALLPAPERS[wp]) {
+      var mappedWallpaper = LEGACY_WALLPAPERS[wp] || 'dusk';
+      save('wallpaper', mappedWallpaper);
+      notes.push('Wallpaper "' + wp + '" mapped to "' + mappedWallpaper + '".');
+    }
+    var ac = load('accent', null);
+    if (typeof ac === 'string' && ac !== 'amber' && ac !== 'jade') {
+      var mappedAccent = 'amber';
+      save('accent', mappedAccent);
+      notes.push('Accent "' + ac + '" mapped to "' + mappedAccent + '".');
+    }
+    var rawHistory = load('settingHistory', null);
+    if (Array.isArray(rawHistory) ||
+        (rawHistory && typeof rawHistory === 'object' && !Array.isArray(rawHistory.undo) && Array.isArray(rawHistory.entries))) {
+      var legacyUndo = Array.isArray(rawHistory) ? rawHistory : rawHistory.entries;
+      var migratedStore = { version: 1, undo: normalizeHistoryList(legacyUndo), redo: [] };
+      save('settingHistory', migratedStore);
+      notes.push('Imported ' + migratedStore.undo.length + ' unversioned settings-history ' +
+        (migratedStore.undo.length === 1 ? 'entry.' : 'entries.'));
+    }
+    if (notes.length) save('settingsMigration', { at: new Date().toISOString(), notes: notes });
   }
 
   function shortcutHint() { return IS_MAC ? '\u2318K' : 'Ctrl K'; }
@@ -763,17 +1136,17 @@ var JoshOS = (function () {
       {
         id: 'cmd-theme-light', title: 'Use light theme', subtitle: 'Appearance \u00b7 applies immediately',
         icon: 'theme', keywords: 'appearance light theme',
-        run: function () { closeLauncher(); setTheme('light'); notify('Appearance', 'Light theme active.'); }
+        run: function () { closeLauncher(); setTheme('light', 'Search'); notify('Appearance', 'Light theme active.'); }
       },
       {
         id: 'cmd-theme-dark', title: 'Use dark theme', subtitle: 'Appearance \u00b7 applies immediately',
         icon: 'theme', keywords: 'appearance dark theme',
-        run: function () { closeLauncher(); setTheme('dark'); notify('Appearance', 'Dark theme active.'); }
+        run: function () { closeLauncher(); setTheme('dark', 'Search'); notify('Appearance', 'Dark theme active.'); }
       },
       {
         id: 'cmd-theme-system', title: 'Follow the system theme', subtitle: 'Appearance \u00b7 light or dark from this computer',
         icon: 'theme', keywords: 'appearance system automatic theme',
-        run: function () { closeLauncher(); setTheme('system'); notify('Appearance', 'Theme now follows the system.'); }
+        run: function () { closeLauncher(); setTheme('system', 'Search'); notify('Appearance', 'Theme now follows the system.'); }
       },
       {
         id: 'cmd-contrast', title: contrast() === 'high' ? 'Turn off high contrast' : 'Turn on high contrast',
@@ -781,7 +1154,7 @@ var JoshOS = (function () {
         keywords: 'accessibility contrast high visibility',
         run: function () {
           closeLauncher();
-          setContrast(contrast() === 'high' ? 'normal' : 'high');
+          setContrast(contrast() === 'high' ? 'normal' : 'high', 'Search');
           notify('Accessibility', contrast() === 'high' ? 'High contrast on.' : 'High contrast off.');
         }
       },
@@ -794,7 +1167,7 @@ var JoshOS = (function () {
           if (reducedMotion()) {
             notify('Accessibility', 'Reduced motion is already on, or requested by the system.');
           } else {
-            setReducedMotion(true);
+            setReducedMotion(true, 'Search');
             notify('Accessibility', 'Reduced motion on.');
           }
         }
@@ -805,8 +1178,28 @@ var JoshOS = (function () {
         keywords: 'appearance accent colour color amber jade',
         run: function () {
           closeLauncher();
-          setAccent(accent() === 'jade' ? 'amber' : 'jade');
+          setAccent(accent() === 'jade' ? 'amber' : 'jade', 'Search');
           notify('Appearance', accent() === 'jade' ? 'Jade accent active.' : 'Warm amber accent active.');
+        }
+      },
+      {
+        id: 'cmd-calm', title: calmMode() ? 'Turn off calm mode' : 'Turn on calm mode',
+        subtitle: 'Delight \u00b7 suppresses nonessential notifications and sound', icon: 'calm',
+        keywords: 'calm quiet notifications sound accessibility',
+        run: function () {
+          closeLauncher();
+          setCalmMode(!calmMode(), 'Search');
+          notify('Delight', calmMode() ? 'Calm mode on.' : 'Calm mode off.', true);
+        }
+      },
+      {
+        id: 'cmd-sound', title: soundPack() === 'chime' ? 'Mute soft chime sound cues' : 'Use the soft chime sound pack',
+        subtitle: 'Delight \u00b7 optional original synthesized cue', icon: 'audio',
+        keywords: 'sound chime audio cue delight',
+        run: function () {
+          closeLauncher();
+          setSoundPack(soundPack() === 'chime' ? 'off' : 'chime', 'Search');
+          notify('Delight', soundPack() === 'chime' ? 'Soft chime sound pack on.' : 'Sound cues off.', true);
         }
       },
       {
@@ -845,6 +1238,34 @@ var JoshOS = (function () {
       });
     });
 
+    var settingsForCommands = settingsHistory();
+    if (settingsForCommands.undo.length) {
+      var undoEntry = settingsForCommands.undo[settingsForCommands.undo.length - 1];
+      commands.push({
+        id: 'cmd-settings-undo', title: 'Undo setting change: ' + undoEntry.label,
+        subtitle: 'Settings history \u00b7 appearance only, not a system rollback', icon: 'history',
+        keywords: 'undo settings history appearance revert',
+        run: function () {
+          closeLauncher();
+          var undone = undoSetting();
+          if (undone) notify('Settings history', 'Undid: ' + undone.label);
+        }
+      });
+    }
+    if (settingsForCommands.redo.length) {
+      var redoEntry = settingsForCommands.redo[settingsForCommands.redo.length - 1];
+      commands.push({
+        id: 'cmd-settings-redo', title: 'Redo setting change: ' + redoEntry.label,
+        subtitle: 'Settings history \u00b7 appearance only, not a system rollback', icon: 'history',
+        keywords: 'redo settings history appearance restore',
+        run: function () {
+          closeLauncher();
+          var redone = redoSetting();
+          if (redone) notify('Settings history', 'Redid: ' + redone.label);
+        }
+      });
+    }
+
     commands.push({
       id: 'cmd-tour', title: 'Start the optional tour', subtitle: 'Five short steps \u00b7 dismissible at any point',
       icon: 'tour', keywords: 'tour welcome onboarding help',
@@ -868,10 +1289,13 @@ var JoshOS = (function () {
     }).concat(launcherCommands());
 
     if (!q) return items;
-    var parts = q.split(/\s+/);
+    var parts = q.split(/[^a-z0-9]+/).filter(Boolean);
     return items.filter(function (item) {
       var haystack = (item.title + ' ' + item.subtitle + ' ' + item.keywords).toLowerCase();
-      return parts.every(function (part) { return haystack.indexOf(part) !== -1; });
+      var words = haystack.split(/[^a-z0-9]+/).filter(Boolean);
+      return parts.every(function (part) {
+        return words.some(function (word) { return word.indexOf(part) === 0; });
+      });
     });
   }
 
@@ -1054,11 +1478,14 @@ var JoshOS = (function () {
   /* ---------- boot ---------- */
 
   function boot() {
-    setTheme(load('theme', 'system'));
-    setWallpaper(load('wallpaper', 'dusk'));
-    setContrast(load('contrast', 'normal'));
-    setAccent(load('accent', 'amber'));
-    setReducedMotion(load('reducedMotion', false));
+    migrateSettings();
+    applyTheme(load('theme', 'system'));
+    applyWallpaper(load('wallpaper', 'dusk'));
+    applyContrast(load('contrast', 'normal'));
+    applyAccent(load('accent', 'amber'));
+    applyReducedMotion(load('reducedMotion', false));
+    applyCalmMode(load('calmMode', false));
+    applySoundPack(load('soundPack', 'off'));
 
     var brandMark = document.getElementById('brand-mark');
     if (brandMark) brandMark.innerHTML = JoshIcons.svg('mark', 20);
@@ -1079,7 +1506,7 @@ var JoshOS = (function () {
     if (themeToggle) {
       themeToggle.innerHTML = JoshIcons.svg('theme', 17);
       themeToggle.onclick = function () {
-        toggleTheme();
+        toggleTheme('Menubar');
         notify('Appearance', 'Switched to the ' + resolvedTheme() + ' theme.');
       };
     }
@@ -1152,8 +1579,24 @@ var JoshOS = (function () {
     contrast: contrast,
     setReducedMotion: setReducedMotion,
     reducedMotion: reducedMotion,
+    setCalmMode: setCalmMode,
+    calmMode: calmMode,
+    setSoundPack: setSoundPack,
+    soundPack: soundPack,
+    playSoundCue: playSoundCue,
     wallpapers: WALLPAPERS,
     shortcutHint: shortcutHint,
+    settingsSnapshot: settingsSnapshot,
+    settingsHistory: settingsHistory,
+    undoSetting: undoSetting,
+    redoSetting: redoSetting,
+    settingsPreview: settingsPreview,
+    startSettingsPreview: startSettingsPreview,
+    endSettingsPreview: endSettingsPreview,
+    validateSettingsRecipe: validateSettingsPatch,
+    applySettingsRecipe: applySettingsRecipe,
+    previewSettingsRecipe: previewSettingsRecipe,
+    settingsMigration: settingsMigration,
     openLauncher: openLauncher,
     closeLauncher: closeLauncher,
     requestExplain: requestExplain,

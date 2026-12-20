@@ -36,7 +36,7 @@ async function main() {
     await page.goto(server.url, { waitUntil: 'domcontentloaded' });
 
     await page.waitForSelector('.home-app');
-    assert.equal(await page.locator('#dock .dock-item').count(), 8, 'dock exposes all eight prototype apps');
+    assert.equal(await page.locator('#dock .dock-item').count(), 10, 'dock exposes all ten prototype apps');
     assert.ok((await page.locator('#launcher-button').innerText()).toLowerCase().includes('search'));
     assert.ok((await page.locator('#launcher-button').innerText()).includes('K'), 'keyboard hint visible');
     assert.match(await page.locator('.home-app').innerText(), /Prototype/);

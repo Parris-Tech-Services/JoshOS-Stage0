@@ -86,7 +86,7 @@
       appsPanel.appendChild(appsTitle);
 
       var list = el('ul', 'app-list');
-      JoshOS.apps().filter(function (app) { return app.id !== 'home'; }).forEach(function (app) {
+      JoshOS.apps().filter(function (app) { return app.id !== 'home' && app.inHome !== false; }).forEach(function (app) {
         var li = el('li');
         var row = el('button', 'app-row');
         row.type = 'button';
@@ -171,6 +171,7 @@
     width: 500,
     height: 340,
     inDock: false,
+    inHome: false,
     capability: capability('Prototype', 'Identity and architecture note.'),
     keywords: 'about version architecture identity',
     mount: function (body) {
@@ -227,7 +228,7 @@
 
       function openItem(item) {
         if (item.t === 'dir' && FS[item.n]) { current = item.n; draw(); markSidebar(); }
-        else JoshOS.notify('Files', 'No handler registered for ' + item.n + ' (sample data).');
+        else JoshOS.notify('Files', 'No handler registered for ' + item.n + ' (sample data).', true);
       }
 
       function draw() {
@@ -326,13 +327,13 @@
         },
         theme: function (args) {
           if (['light', 'dark', 'system'].indexOf(args[0]) === -1) return print('usage: theme <light|dark|system>');
-          JoshOS.setTheme(args[0]);
+          JoshOS.setTheme(args[0], 'Terminal');
           print('theme set to ' + args[0]);
         },
         wallpaper: function (args) {
           var names = Object.keys(JoshOS.wallpapers);
           if (names.indexOf(args[0]) === -1) return print('available: ' + names.join(', '));
-          JoshOS.setWallpaper(args[0]);
+          JoshOS.setWallpaper(args[0], 'Terminal');
           print('wallpaper set to ' + args[0]);
         },
         search: function () {
@@ -441,12 +442,12 @@
       wrap.appendChild(segmentedRow('Theme',
         [{ value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }],
         function () { return JoshOS.theme(); },
-        function (value) { JoshOS.setTheme(value); }));
+        function (value) { JoshOS.setTheme(value, 'Settings'); }));
 
       wrap.appendChild(segmentedRow('Contrast',
         [{ value: 'normal', label: 'Normal' }, { value: 'high', label: 'High' }],
         function () { return JoshOS.contrast(); },
-        function (value) { JoshOS.setContrast(value); }));
+        function (value) { JoshOS.setContrast(value, 'Settings'); }));
 
       var motionRow = el('div', 'row setting-row');
       var motionLabel = el('div', 'setting-label');
@@ -461,12 +462,12 @@
       motionBtn.onclick = function () {
         if (JoshOS.reducedMotion()) {
           if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-            JoshOS.notify('Accessibility', 'Reduced motion follows this computer\u2019s setting and stays on.');
+            JoshOS.notify('Accessibility', 'Reduced motion follows this computer\u2019s setting and stays on.', true);
           } else {
-            JoshOS.setReducedMotion(false);
+            JoshOS.setReducedMotion(false, 'Settings');
           }
         } else {
-          JoshOS.setReducedMotion(true);
+          JoshOS.setReducedMotion(true, 'Settings');
         }
         syncMotion();
       };
@@ -477,13 +478,42 @@
       wrap.appendChild(segmentedRow('Accent',
         [{ value: 'amber', label: 'Warm amber' }, { value: 'jade', label: 'Jade' }],
         function () { return JoshOS.accent(); },
-        function (value) { JoshOS.setAccent(value); }));
+        function (value) { JoshOS.setAccent(value, 'Settings'); }));
 
       wrap.appendChild(segmentedRow('Wallpaper',
         [{ value: 'dusk', label: 'Dusk' }, { value: 'ember', label: 'Ember' },
          { value: 'canopy', label: 'Canopy' }, { value: 'paper', label: 'Paper' }],
         function () { return JoshOS.wallpaper(); },
-        function (value) { JoshOS.setWallpaper(value); }));
+        function (value) { JoshOS.setWallpaper(value, 'Settings'); }));
+
+
+      var historyHeading = el('div', 'section-heading');
+      historyHeading.appendChild(el('h2', null, 'History and workshop'));
+      wrap.appendChild(historyHeading);
+
+      var historyRow = el('div', 'row setting-row');
+      var historyLabel = el('div', 'setting-label');
+      historyLabel.appendChild(el('span', null, 'Settings history'));
+      historyLabel.appendChild(el('span', 'setting-hint',
+        'Preview, undo and redo supported appearance changes. This is not a system rollback.'));
+      historyRow.appendChild(historyLabel);
+      var historyBtn = el('button', 'btn ghost btn-small', 'Open history');
+      historyBtn.type = 'button';
+      historyBtn.onclick = function () { JoshOS.openApp('history'); };
+      historyRow.appendChild(historyBtn);
+      wrap.appendChild(historyRow);
+
+      var workshopRow = el('div', 'row setting-row');
+      var workshopLabel = el('div', 'setting-label');
+      workshopLabel.appendChild(el('span', null, 'Workshop'));
+      workshopLabel.appendChild(el('span', 'setting-hint',
+        'Theme recipes, calm mode and original sound and wallpaper packs.'));
+      workshopRow.appendChild(workshopLabel);
+      var workshopBtn = el('button', 'btn ghost btn-small', 'Open Workshop');
+      workshopBtn.type = 'button';
+      workshopBtn.onclick = function () { JoshOS.openApp('workshop'); };
+      workshopRow.appendChild(workshopBtn);
+      wrap.appendChild(workshopRow);
 
       var networkHeading = el('div', 'section-heading');
       networkHeading.appendChild(el('h2', null, 'Network'));
@@ -575,7 +605,7 @@
           body: JSON.stringify({ ssid: ssid, password: password.value })
         }).then(function (result) {
           password.value = '';
-          JoshOS.notify('Network', result.message || ('Connected to ' + ssid));
+          JoshOS.notify('Network', result.message || ('Connected to ' + ssid), true);
           return loadStatus();
         }).then(scan).catch(function (err) {
           networkStatus.textContent = 'Connection failed: ' + err.message;
@@ -587,7 +617,7 @@
       disconnect.onclick = function () {
         api('/api/network/disconnect', { method: 'POST', body: '{}' })
           .then(function (result) {
-            JoshOS.notify('Network', result.message || 'Disconnected');
+            JoshOS.notify('Network', result.message || 'Disconnected', true);
             return loadStatus();
           }).catch(function (err) {
             networkStatus.textContent = 'Disconnect failed: ' + err.message;
@@ -861,7 +891,7 @@
       function showReview(spaceId) {
         var plan = JoshOS.planSpaceRestore(spaceId);
         if (!plan) {
-          JoshOS.notify('Spaces', 'That space no longer exists.');
+          JoshOS.notify('Spaces', 'That space no longer exists.', true);
           return;
         }
         review.innerHTML = '';
@@ -963,7 +993,7 @@
             renameForm.onsubmit = function (event) {
               event.preventDefault();
               if (!JoshOS.renameSpace(space.id, renameInput.value)) {
-                JoshOS.notify('Spaces', 'Enter a name before saving.');
+                JoshOS.notify('Spaces', 'Enter a name before saving.', true);
                 renameInput.focus();
                 return;
               }
@@ -1270,6 +1300,494 @@
       layout.appendChild(main);
       body.appendChild(layout);
       showPanel('overview');
+    }
+  });
+
+  /* ---------- Settings history (interface prototype) ---------- */
+
+  function settingKeyLabel(key) {
+    var labels = {
+      theme: 'Theme', contrast: 'Contrast', accent: 'Accent', wallpaper: 'Wallpaper',
+      reducedMotion: 'Reduced motion', calm: 'Calm mode', sound: 'Sound cues'
+    };
+    return labels[key] || key;
+  }
+
+  function settingDisplayValue(key, value) {
+    if (typeof value === 'boolean') return value ? 'on' : 'off';
+    return String(value);
+  }
+
+  function patchValueText(patch) {
+    return Object.keys(patch || {}).map(function (key) {
+      return settingKeyLabel(key) + ' ' + settingDisplayValue(key, patch[key]);
+    }).join(' \u00b7 ');
+  }
+
+  function historyEntryChangeText(entry) {
+    var keys = {};
+    Object.keys(entry.before || {}).forEach(function (key) { keys[key] = true; });
+    Object.keys(entry.after || {}).forEach(function (key) { keys[key] = true; });
+    return Object.keys(keys).map(function (key) {
+      return settingKeyLabel(key) + ' ' + settingDisplayValue(key, entry.before[key]) +
+        ' \u2192 ' + settingDisplayValue(key, entry.after[key]);
+    }).join(' \u00b7 ');
+  }
+
+  function historyTimeLabel(iso) {
+    var date = new Date(iso);
+    return isNaN(date.getTime()) ? 'sample time' : date.toLocaleString();
+  }
+
+  JoshOS.registerApp({
+    id: 'history',
+    name: 'Settings History',
+    icon: 'history',
+    width: 740,
+    height: 620,
+    inHome: false,
+    capability: capability('Prototype', 'Preview, undo and redo supported appearance changes; local only.'),
+    keywords: 'settings history undo redo preview migration rollback appearance',
+    mount: function (body) {
+      var wrap = el('div', 'app history-app');
+      wrap.appendChild(el('p', 'eyebrow', 'Reversible appearance'));
+      wrap.appendChild(el('h2', 'history-title', 'Settings history'));
+
+      var distinction = el('div', 'inline-note prototype-note');
+      distinction.appendChild(iconSpan('lock', 16, 'inline-icon'));
+      var distinctionText = el('div');
+      distinctionText.appendChild(el('strong', null, 'Settings undo is not a system rollback. '));
+      distinctionText.appendChild(el('span', null,
+        'This history changes supported browser appearance preferences only. It does not restore files, packages, hardware or a recovery snapshot. The Recovery prototype owns the separate system path.'));
+      distinction.appendChild(distinctionText);
+      wrap.appendChild(distinction);
+
+      wrap.appendChild(el('div', 'inline-note',
+        'Prototype only \u2014 undo and redo are local. Preview a previous state without committing it; nothing here is a backup of your documents.'));
+
+      var content = el('div', 'history-content');
+      wrap.appendChild(content);
+
+      function stateRow(label, value) {
+        var row = el('div', 'history-state-row');
+        row.appendChild(el('dt', null, label));
+        row.appendChild(el('dd', null, value));
+        return row;
+      }
+
+      function previewButton(entry, previewPatch, label) {
+        var button = el('button', 'btn ghost btn-small', label);
+        button.type = 'button';
+        button.onclick = function () {
+          JoshOS.startSettingsPreview(previewPatch, entry.label);
+        };
+        return button;
+      }
+
+      function renderHistorySection(title, entries, mode) {
+        var section = el('section', 'history-section');
+        section.appendChild(el('h3', null, title + ' (' + entries.length + ')'));
+        if (!entries.length) {
+          section.appendChild(el('p', 'setting-hint', mode === 'undo'
+            ? 'No supported settings changes yet.'
+            : 'Nothing to redo.'));
+          return section;
+        }
+        var list = el('ul', 'history-list');
+        entries.slice().reverse().forEach(function (entry, index) {
+          var item = el('li', 'history-entry');
+          var head = el('div', 'history-entry-head');
+          var titles = el('div');
+          titles.appendChild(el('strong', null, entry.label));
+          titles.appendChild(el('div', 'setting-hint',
+            (entry.source || 'Settings') + ' \u00b7 ' + historyTimeLabel(entry.at)));
+          head.appendChild(titles);
+          if (mode === 'undo' && index === 0) {
+            head.appendChild(el('span', 'badge badge-capability', 'Next to undo'));
+          }
+          item.appendChild(head);
+          item.appendChild(el('p', 'setting-hint history-entry-change', historyEntryChangeText(entry)));
+          var actions = el('div', 'history-entry-actions');
+          actions.appendChild(previewButton(entry, mode === 'undo' ? entry.before : entry.after,
+            mode === 'undo' ? 'Preview previous state' : 'Preview changed state'));
+          item.appendChild(actions);
+          list.appendChild(item);
+        });
+        section.appendChild(list);
+        return section;
+      }
+
+      function render() {
+        var snapshot = JoshOS.settingsSnapshot();
+        var history = JoshOS.settingsHistory();
+        var preview = JoshOS.settingsPreview();
+        var migration = JoshOS.settingsMigration();
+        content.innerHTML = '';
+
+        var current = el('section', 'history-current');
+        current.appendChild(el('h3', null, 'Current supported settings'));
+        var dl = el('dl', 'history-state');
+        dl.appendChild(stateRow('Theme', snapshot.theme));
+        dl.appendChild(stateRow('Contrast', snapshot.contrast));
+        dl.appendChild(stateRow('Accent', snapshot.accent));
+        dl.appendChild(stateRow('Wallpaper', snapshot.wallpaper));
+        dl.appendChild(stateRow('Reduced motion', snapshot.reducedMotion ? 'on' : 'off'));
+        dl.appendChild(stateRow('Calm mode', snapshot.calm ? 'on' : 'off'));
+        dl.appendChild(stateRow('Sound cues', snapshot.sound));
+        current.appendChild(dl);
+        current.appendChild(el('p', 'setting-hint', 'Reduced motion also follows the computer\u2019s system preference.'));
+        content.appendChild(current);
+
+        if (memoryMigration(migration)) content.appendChild(memoryMigration(migration));
+
+        if (preview) {
+          var banner = el('div', 'inline-note prototype-note history-preview-banner');
+          var bannerText = el('div');
+          bannerText.appendChild(el('strong', null, 'Previewing: ' + preview.label + '. '));
+          bannerText.appendChild(el('span', null,
+            'The saved history and committed settings have not changed. Stop the preview to return to the previous state.'));
+          banner.appendChild(bannerText);
+          var stop = el('button', 'btn ghost btn-small', 'Stop preview');
+          stop.type = 'button';
+          stop.onclick = function () { JoshOS.endSettingsPreview(); };
+          banner.appendChild(stop);
+          content.appendChild(banner);
+        }
+
+        var toolbar = el('div', 'history-toolbar');
+        var undoTop = history.undo[history.undo.length - 1];
+        var redoTop = history.redo[history.redo.length - 1];
+        var undoButton = el('button', 'btn', undoTop ? 'Undo' : 'Nothing to undo');
+        undoButton.type = 'button';
+        undoButton.disabled = !undoTop;
+        undoButton.onclick = function () { JoshOS.undoSetting(); };
+        toolbar.appendChild(undoButton);
+        var redoButton = el('button', 'btn ghost', redoTop ? 'Redo' : 'Nothing to redo');
+        redoButton.type = 'button';
+        redoButton.disabled = !redoTop;
+        redoButton.onclick = function () { JoshOS.redoSetting(); };
+        toolbar.appendChild(redoButton);
+        var toolbarText = el('span', 'setting-hint', undoTop
+          ? 'Next undo: ' + undoTop.label
+          : 'Change a supported setting to start a history.');
+        toolbar.appendChild(toolbarText);
+        content.appendChild(toolbar);
+
+        content.appendChild(renderHistorySection('Undo history', history.undo, 'undo'));
+        content.appendChild(renderHistorySection('Redo history', history.redo, 'redo'));
+      }
+
+      // Render a persistent migration note when the boot migration changed legacy values.
+      function memoryMigration(migration) {
+        if (!migration || !migration.notes || !migration.notes.length) return null;
+        var note = el('div', 'inline-note sample-label');
+        var text = el('div');
+        text.appendChild(el('strong', null, 'Migration applied. '));
+        text.appendChild(el('span', null, migration.notes.join(' ')));
+        note.appendChild(text);
+        return note;
+      }
+
+      function onHistoryChange() { render(); }
+      document.addEventListener('joshos:settings-history', onHistoryChange);
+      render();
+      body.appendChild(wrap);
+
+      return function () {
+        document.removeEventListener('joshos:settings-history', onHistoryChange);
+        if (JoshOS.settingsPreview()) JoshOS.endSettingsPreview();
+      };
+    }
+  });
+
+  /* ---------- Workshop and delight (interface prototype) ---------- */
+
+  function workshopRecipeDefaults() {
+    var snapshot = JoshOS.settingsSnapshot();
+    return {
+      '$schema': 'josh-os.stage0.theme-recipe/v1',
+      name: 'Current desktop',
+      settings: {
+        theme: snapshot.theme,
+        contrast: snapshot.contrast,
+        accent: snapshot.accent,
+        wallpaper: snapshot.wallpaper,
+        reducedMotion: snapshot.reducedMotion
+      }
+    };
+  }
+
+  function workshopRecipeText(recipe) {
+    return JSON.stringify(recipe, null, 2) + '\n';
+  }
+
+  JoshOS.registerApp({
+    id: 'workshop',
+    name: 'Workshop',
+    icon: 'workshop',
+    width: 760,
+    height: 620,
+    capability: capability('Prototype', 'Safe local recipes and original sound/wallpaper packs; no arbitrary code.'),
+    keywords: 'workshop theme recipe theme editor preview reset export calm sound wallpaper pack delight',
+    mount: function (body) {
+      var wrap = el('div', 'app workshop-app');
+      wrap.appendChild(el('p', 'eyebrow', 'Safe local experiments'));
+      wrap.appendChild(el('h2', 'workshop-title', 'Workshop'));
+      wrap.appendChild(el('p', null,
+        'Small, reversible experiments with documented appearance settings. Recipes are local JSON over whitelisted tokens; no arbitrary code, account, network or remote AI.'));
+
+      var guardrails = el('div', 'inline-note prototype-note');
+      guardrails.appendChild(iconSpan('lock', 16, 'inline-icon'));
+      guardrails.appendChild(el('span', null,
+        'Guardrails: only supported setting keys are accepted; unknown keys and code are rejected. Preview is non-committing; Apply records one settings-history entry. No AppFactory code or unlicensed assets are copied; the shared guardrail/licence contract remains upstream (#68).'));
+      wrap.appendChild(guardrails);
+
+      var editorLabel = el('label', 'space-form-label', 'Theme recipe (JSON)');
+      editorLabel.htmlFor = 'workshop-recipe';
+      wrap.appendChild(editorLabel);
+      var editor = el('textarea', 'editor workshop-recipe');
+      editor.id = 'workshop-recipe';
+      editor.spellcheck = false;
+      editor.setAttribute('aria-label', 'Theme recipe JSON (whitelisted settings only)');
+      editor.value = workshopRecipeText(workshopRecipeDefaults());
+      wrap.appendChild(editor);
+
+      var status = el('p', 'setting-hint workshop-status');
+      status.setAttribute('aria-live', 'polite');
+      wrap.appendChild(status);
+
+      var previewBanner = el('div', 'inline-note prototype-note workshop-preview');
+      previewBanner.hidden = true;
+      wrap.appendChild(previewBanner);
+
+      var buttons = el('div', 'workshop-buttons');
+      var previewButton = el('button', 'btn', 'Preview recipe');
+      previewButton.type = 'button';
+      var applyButton = el('button', 'btn ghost', 'Apply recipe');
+      applyButton.type = 'button';
+      var resetButton = el('button', 'btn ghost', 'Reset to current');
+      resetButton.type = 'button';
+      var exportButton = el('button', 'btn ghost', 'Export JSON');
+      exportButton.type = 'button';
+      [previewButton, applyButton, resetButton, exportButton].forEach(function (button) {
+        buttons.appendChild(button);
+      });
+      wrap.appendChild(buttons);
+
+      function parseEditor() {
+        var parsed;
+        try {
+          parsed = JSON.parse(editor.value);
+        } catch (error) {
+          return { ok: false, errors: ['Recipe is not valid JSON: ' + error.message] };
+        }
+        var validation = JoshOS.validateSettingsRecipe(parsed);
+        if (!validation.ok) return { ok: false, errors: validation.errors, parsed: parsed };
+        return { ok: true, errors: [], parsed: parsed, patch: validation.patch };
+      }
+
+      function recipeTitle(parsed) {
+        return parsed && typeof parsed.name === 'string' && parsed.name.trim()
+          ? parsed.name.trim().slice(0, 60)
+          : 'Workshop recipe';
+      }
+
+      function syncPreview() {
+        var preview = JoshOS.settingsPreview();
+        if (!preview) {
+          previewBanner.hidden = true;
+          previewBanner.innerHTML = '';
+          return;
+        }
+        previewBanner.hidden = false;
+        previewBanner.innerHTML = '';
+        var text = el('div');
+        text.appendChild(el('strong', null, 'Previewing: ' + preview.label + '. '));
+        text.appendChild(el('span', null, 'Not committed. Stop the preview to return to the last committed settings.'));
+        previewBanner.appendChild(text);
+        var stop = el('button', 'btn ghost btn-small', 'Stop preview');
+        stop.type = 'button';
+        stop.onclick = function () { JoshOS.endSettingsPreview(); };
+        previewBanner.appendChild(stop);
+      }
+
+      function setStatus(message) { status.textContent = message; }
+
+      function previewRecipe() {
+        var parsed = parseEditor();
+        if (!parsed.ok) {
+          setStatus(parsed.errors.join(' '));
+          return false;
+        }
+        var result = JoshOS.previewSettingsRecipe(parsed.parsed, recipeTitle(parsed.parsed));
+        if (!result.ok) {
+          setStatus((result.errors || ['Recipe could not be previewed.']).join(' '));
+          return false;
+        }
+        setStatus('Previewing recipe. Nothing is committed until Apply.');
+        return true;
+      }
+
+      function applyRecipe() {
+        var parsed = parseEditor();
+        if (!parsed.ok) {
+          setStatus(parsed.errors.join(' '));
+          return false;
+        }
+        var result = JoshOS.applySettingsRecipe(parsed.parsed, { source: 'Workshop' });
+        if (!result.ok) {
+          setStatus((result.errors || ['Recipe could not be applied.']).join(' '));
+          return false;
+        }
+        setStatus(result.changed
+          ? 'Applied recipe. Undo is available in Settings history.'
+          : 'Recipe already matches the current settings.');
+        return true;
+      }
+
+      function resetRecipe() {
+        JoshOS.endSettingsPreview();
+        editor.value = workshopRecipeText(workshopRecipeDefaults());
+        setStatus('Recipe reset to the current committed settings.');
+      }
+
+      function exportRecipe() {
+        var parsed = parseEditor();
+        if (!parsed.ok) {
+          setStatus(parsed.errors.join(' '));
+          return;
+        }
+        var exportObject = parsed.parsed.settings
+          ? parsed.parsed
+          : { '$schema': 'josh-os.stage0.theme-recipe/v1', name: 'Workshop recipe', settings: parsed.patch };
+        var blob = new Blob([workshopRecipeText(exportObject)], { type: 'application/json' });
+        var url = URL.createObjectURL(blob);
+        var link = document.createElement('a');
+        link.href = url;
+        link.download = 'josh-workshop-recipe.json';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 0);
+        setStatus('Exported the recipe as a local JSON download.');
+      }
+
+      previewButton.onclick = previewRecipe;
+      applyButton.onclick = applyRecipe;
+      resetButton.onclick = resetRecipe;
+      exportButton.onclick = exportRecipe;
+
+      var sampleRow = el('div', 'workshop-samples');
+      JoshSamples.workshopRecipes.forEach(function (sample) {
+        var sampleButton = el('button', 'btn ghost btn-small', 'Load & preview: ' + sample.name);
+        sampleButton.type = 'button';
+        sampleButton.onclick = function () {
+          editor.value = workshopRecipeText(sample.recipe);
+          setStatus('Loaded ' + sample.name + ' \u2014 ' + sample.description);
+          previewRecipe();
+        };
+        sampleRow.appendChild(sampleButton);
+      });
+      wrap.appendChild(sampleRow);
+      wrap.appendChild(el('p', 'setting-hint',
+        'Sample recipes are labelled sample data. They only change the whitelisted appearance settings shown in the editor.'));
+
+      wrap.appendChild(el('h3', null, 'Delight packs'));
+      var delight = el('div', 'workshop-delight');
+
+      var wallpaperBlock = el('div', 'workshop-delight-block');
+      wallpaperBlock.appendChild(el('h4', null, 'Original wallpaper pack'));
+      wallpaperBlock.appendChild(el('p', 'setting-hint',
+        'Four token-driven wallpapers with no downloaded assets. Choose one in the recipe or in Settings.'));
+      var wallpaperRow = el('div', 'workshop-wallpaper-row');
+      ['dusk', 'ember', 'canopy', 'paper'].forEach(function (name) {
+        var button = el('button', 'workshop-wallpaper');
+        button.type = 'button';
+        button.setAttribute('aria-label', 'Use ' + name + ' wallpaper in the recipe');
+        var swatch = el('span', 'workshop-wallpaper-swatch');
+        swatch.style.background = 'var(--wallpaper-' + name + ')';
+        button.appendChild(swatch);
+        button.appendChild(el('span', null, name));
+        button.onclick = function () {
+          var parsed;
+          try { parsed = JSON.parse(editor.value); } catch (error) { parsed = workshopRecipeDefaults(); }
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) parsed = workshopRecipeDefaults();
+          if (!parsed.settings) {
+            var next = workshopRecipeDefaults();
+            next.settings = parsed;
+            parsed = next;
+          }
+          parsed.settings.wallpaper = name;
+          editor.value = workshopRecipeText(parsed);
+          setStatus('Set wallpaper to ' + name + ' in the recipe. Preview or Apply to try it.');
+        };
+        wallpaperRow.appendChild(button);
+      });
+      wallpaperBlock.appendChild(wallpaperRow);
+      delight.appendChild(wallpaperBlock);
+
+      var calmBlock = el('div', 'workshop-delight-block');
+      calmBlock.appendChild(el('h4', null, 'Calm and sound'));
+      calmBlock.appendChild(el('p', 'setting-hint',
+        'Calm mode suppresses nonessential notifications and sound. Sound cues are an optional original synthesized chime.'));
+      var calmButton = el('button', 'btn ghost btn-small', 'Calm mode');
+      calmButton.type = 'button';
+      function syncCalm() {
+        calmButton.setAttribute('aria-pressed', JoshOS.calmMode() ? 'true' : 'false');
+        calmButton.textContent = JoshOS.calmMode() ? 'Calm mode: on' : 'Calm mode: off';
+      }
+      calmButton.onclick = function () { JoshOS.setCalmMode(!JoshOS.calmMode(), 'Workshop'); syncCalm(); };
+      calmBlock.appendChild(calmButton);
+      var soundRow = el('div', 'workshop-sound-row');
+      var soundOff = el('button', 'btn ghost btn-small', 'Sound: off');
+      soundOff.type = 'button';
+      var soundChime = el('button', 'btn ghost btn-small', 'Sound: soft chime');
+      soundChime.type = 'button';
+      var testSound = el('button', 'btn ghost btn-small', 'Preview chime');
+      testSound.type = 'button';
+      function syncSound() {
+        soundOff.setAttribute('aria-pressed', JoshOS.soundPack() === 'off' ? 'true' : 'false');
+        soundChime.setAttribute('aria-pressed', JoshOS.soundPack() === 'chime' ? 'true' : 'false');
+        testSound.disabled = JoshOS.calmMode();
+        testSound.title = JoshOS.calmMode() ? 'Calm mode suppresses sound previews.' : 'Play the original chime once.';
+      }
+      soundOff.onclick = function () { JoshOS.setSoundPack('off', 'Workshop'); syncSound(); };
+      soundChime.onclick = function () { JoshOS.setSoundPack('chime', 'Workshop'); syncSound(); };
+      testSound.onclick = function () {
+        if (JoshOS.playSoundCue(true)) setStatus('Played the original chime preview.');
+        else setStatus('Sound preview is suppressed by calm mode or unavailable in this browser.');
+      };
+      [soundOff, soundChime, testSound].forEach(function (button) { soundRow.appendChild(button); });
+      calmBlock.appendChild(soundRow);
+      delight.appendChild(calmBlock);
+      wrap.appendChild(delight);
+
+      wrap.appendChild(el('h3', null, 'Workshop guardrails'));
+      var guardrailList = el('ul', 'workshop-guardrails');
+      [
+        'Only supported appearance keys are accepted; unknown keys and code are rejected.',
+        'Preview is local and reversible; Apply records one settings-history entry.',
+        'No arbitrary JavaScript, shell, filesystem, account or network access.',
+        'No remote AI. The editor is a deterministic local JSON form.',
+        'The original chime is synthesized in the browser; no audio asset is downloaded.',
+        'AppFactory/Workshop guardrail and licence review remains upstream (#68); no unlicensed code is copied.'
+      ].forEach(function (text) { guardrailList.appendChild(el('li', null, text)); });
+      wrap.appendChild(guardrailList);
+
+      function syncWorkshop() {
+        syncPreview();
+        syncCalm();
+        syncSound();
+      }
+      function onSettingsHistory() { syncWorkshop(); }
+      document.addEventListener('joshos:settings-history', onSettingsHistory);
+      syncWorkshop();
+
+      body.appendChild(wrap);
+
+      return function () {
+        document.removeEventListener('joshos:settings-history', onSettingsHistory);
+      };
     }
   });
 
